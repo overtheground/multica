@@ -1,5 +1,7 @@
 # About this fork
 
+Upstream base: **v0.14.2** (merged in `sync/2026-12`).
+
 This repository is a fork of [multica-ai/multica](https://github.com/multica-ai/multica)
 for one self-hosted instance. It is distributed under the unchanged Multica
 License (`LICENSE`, `NOTICE`); the product is built on Multica. The files
@@ -60,32 +62,12 @@ Tests:
 - rows added to `server/internal/daemon/daemon_test.go`, `prompt_test.go`
   and `workspace_delete_manifest_test.go`
 
-## Changes: one Telegram status message per turn (MUL-32)
+## Dropped: one Telegram status message per turn (MUL-32)
 
-While an agent run works, its Telegram turn shows one status message instead
-of the raw streamed transcript, and the final answer replaces it in the same
-message.
-
-- Cause of the old single-letter placeholder: the daemon flushes the first
-  visible frame immediately, and Codex streams token deltas, so that frame was
-  the first token alone. The rest of the sentence arrived inside the chat's
-  2.5s edit cooldown and was dropped with no deferred send, so a run that went
-  on into tool calls showed the letter until the final answer.
-- The status shows `⏳ Работаю над ответом…` until the agent finishes a
-  message, then that whole message (a non-text frame proves it ended; capped
-  at 400 characters on a sentence or word boundary). After a minute in one
-  stage it adds `Всё ещё выполняется · N мин`, only while `agent_task_queue`
-  says the task is `running`.
-- A ticker (1s, in-memory unless something is due) sends what met the
-  cooldown and the elapsed line. Every status call runs under the turn's
-  streaming lease, which the final answer, the failure notice and the close
-  outrank, so a late status can never overwrite them.
-- A cancelled run or one that completes empty rewrites an existing status to
-  `⏹ Остановлено.` / `✅ Готово.`; with no status in the chat nothing is posted.
-- Code: `server/internal/integrations/telegram/stream_status.go`, with the
-  frame handler and the close path in `outbound.go`. No schema change.
-- Tests: `stream_status_test.go`; adjusted streaming rows in `outbound_test.go`,
-  `outbound_delivery_boundaries_test.go`, `outbound_stream_race_test.go`.
+Removed in the v0.14.2 sync: `stream_status.go` and its tests are gone.
+Upstream shows run progress in Telegram itself
+(`server/internal/integrations/telegram/outbound_progress.go`), so the fork no
+longer carries its own status message. No schema change was involved.
 
 ## Taking upstream updates
 
@@ -105,7 +87,11 @@ message.
    a renamed file runs again and a deleted one leaves an orphan row. Fix
    schema by adding a new migration after the last one. If upstream adds
    files with the same numbers, keep both: each is recorded by its full name,
-   so upstream's apply as new versions. Verify the upgrade on a database that
+   so upstream's apply as new versions. Pairs sharing a number today (fork /
+   upstream): 573–582 as listed in `migrations_lint_test.go`, and
+   `583_task_status_notification_result_status` / `583_runtime_profile_add_muse`,
+   `584_task_context_usage` / `584_quick_action_optional_target`,
+   `585_agent_fresh_session` / `585_issue_workflow_owner`. Verify the upgrade on a database that
    already holds this fork's migrations before deploying. Keep each concurrent
    index in its own file with its entry in `concurrentIndexCleanups`
    (`server/cmd/migrate/main.go`).

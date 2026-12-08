@@ -297,6 +297,8 @@ func (e *tsnEnv) claimAndCompleteInSession(output, sessionID string, rolloutMiss
 	e.t.Helper()
 	w := httptest.NewRecorder()
 	req := newDaemonTokenRequest("POST", "/api/daemon/runtimes/"+e.runtimeID+"/claim", nil, e.workspaceID, e.daemonID)
+	// The daemon token is bound to the runtime owner (MUL-8154); the fixture runtime is the member's.
+	req = req.WithContext(middleware.WithDaemonTokenOwnerID(req.Context(), e.userID))
 	rctx := chi.NewRouteContext()
 	rctx.URLParams.Add("runtimeId", e.runtimeID)
 	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))

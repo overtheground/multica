@@ -101,6 +101,11 @@ func (h *Handler) mcpServerTransport(workspaceID, serverID pgtype.UUID, plain, s
 	return mcpTransportOf(config)
 }
 
+// workspaceMcpServerRowConfig opens the entry of a loaded library row.
+func (h *Handler) workspaceMcpServerRowConfig(server db.WorkspaceMcpServer) (json.RawMessage, error) {
+	return h.workspaceMcpServerConfig(server.WorkspaceID, server.ID, server.Config, server.ConfigSealed)
+}
+
 func (h *Handler) workspaceMcpServerTransport(server db.WorkspaceMcpServer) string {
 	return h.mcpServerTransport(server.WorkspaceID, server.ID, server.Config, server.ConfigSealed)
 }
