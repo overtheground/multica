@@ -144,7 +144,7 @@ func (q *Queries) GetLastIssueContextTokens(ctx context.Context, arg GetLastIssu
 }
 
 const getTaskUsage = `-- name: GetTaskUsage :many
-SELECT id, task_id, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, created_at, updated_at, cost_usd_ticks FROM task_usage
+SELECT id, task_id, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, created_at, updated_at, cost_usd_ticks, credits_micros FROM task_usage
 WHERE task_id = $1
 ORDER BY model
 `
@@ -170,6 +170,7 @@ func (q *Queries) GetTaskUsage(ctx context.Context, taskID pgtype.UUID) ([]TaskU
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.CostUsdTicks,
+			&i.CreditsMicros,
 		); err != nil {
 			return nil, err
 		}
@@ -190,7 +191,8 @@ SELECT
     tu.output_tokens,
     tu.cache_read_tokens,
     tu.cache_write_tokens,
-    tu.cost_usd_ticks
+    tu.cost_usd_ticks,
+    tu.credits_micros
 FROM task_usage tu
 JOIN agent_task_queue atq ON atq.id = tu.task_id
 WHERE atq.agent_id = $1
@@ -212,6 +214,7 @@ type ListAgentTaskUsageRow struct {
 	CacheReadTokens  int64       `json:"cache_read_tokens"`
 	CacheWriteTokens int64       `json:"cache_write_tokens"`
 	CostUsdTicks     pgtype.Int8 `json:"cost_usd_ticks"`
+	CreditsMicros    pgtype.Int8 `json:"credits_micros"`
 }
 
 // Per-(task, provider, model) usage rows for one agent's explicitly requested
@@ -236,6 +239,7 @@ func (q *Queries) ListAgentTaskUsage(ctx context.Context, arg ListAgentTaskUsage
 			&i.CacheReadTokens,
 			&i.CacheWriteTokens,
 			&i.CostUsdTicks,
+			&i.CreditsMicros,
 		); err != nil {
 			return nil, err
 		}
@@ -269,6 +273,11 @@ WHERE a.workspace_id = $1
   AND atq.completed_at IS NOT NULL
   AND atq.completed_at >= $2::timestamptz
   AND ($3::uuid IS NULL OR i.project_id = $3)
+  AND (
+      $4::text = ''
+      OR ($4::text = 'standalone' AND COALESCE(atq.usage_squad_id, atq.squad_id) IS NULL)
+      OR ($4::text = 'squad' AND COALESCE(atq.usage_squad_id, atq.squad_id) = $5::uuid)
+  )
 GROUP BY atq.agent_id
 ORDER BY total_seconds DESC
 `
@@ -277,6 +286,8 @@ type ListDashboardAgentRunTimeParams struct {
 	WorkspaceID pgtype.UUID        `json:"workspace_id"`
 	Since       pgtype.Timestamptz `json:"since"`
 	ProjectID   pgtype.UUID        `json:"project_id"`
+	SquadScope  string             `json:"squad_scope"`
+	SquadID     pgtype.UUID        `json:"squad_id"`
 }
 
 type ListDashboardAgentRunTimeRow struct {
@@ -305,7 +316,13 @@ type ListDashboardAgentRunTimeRow struct {
 // charts the client trims to the same span; passed straight through without
 // re-truncation.
 func (q *Queries) ListDashboardAgentRunTime(ctx context.Context, arg ListDashboardAgentRunTimeParams) ([]ListDashboardAgentRunTimeRow, error) {
-	rows, err := q.db.Query(ctx, listDashboardAgentRunTime, arg.WorkspaceID, arg.Since, arg.ProjectID)
+	rows, err := q.db.Query(ctx, listDashboardAgentRunTime,
+		arg.WorkspaceID,
+		arg.Since,
+		arg.ProjectID,
+		arg.SquadScope,
+		arg.SquadID,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -479,6 +496,11 @@ WHERE a.workspace_id = $1
   AND atq.completed_at IS NOT NULL
   AND atq.completed_at >= $2::timestamptz
   AND ($3::uuid IS NULL OR i.project_id = $3)
+  AND (
+      $4::text = ''
+      OR ($4::text = 'standalone' AND COALESCE(atq.usage_squad_id, atq.squad_id) IS NULL)
+      OR ($4::text = 'squad' AND COALESCE(atq.usage_squad_id, atq.squad_id) = $5::uuid)
+  )
 GROUP BY atq.agent_id, 2
 ORDER BY atq.agent_id, 2
 `
@@ -487,6 +509,8 @@ type ListDashboardFailuresByAgentParams struct {
 	WorkspaceID pgtype.UUID        `json:"workspace_id"`
 	Since       pgtype.Timestamptz `json:"since"`
 	ProjectID   pgtype.UUID        `json:"project_id"`
+	SquadScope  string             `json:"squad_scope"`
+	SquadID     pgtype.UUID        `json:"squad_id"`
 }
 
 type ListDashboardFailuresByAgentRow struct {
@@ -503,7 +527,13 @@ type ListDashboardFailuresByAgentRow struct {
 // No date bucketing, so no @tz — @since is the viewer's local
 // start-of-day-(N) so the window lines up with the per-agent run-time card.
 func (q *Queries) ListDashboardFailuresByAgent(ctx context.Context, arg ListDashboardFailuresByAgentParams) ([]ListDashboardFailuresByAgentRow, error) {
-	rows, err := q.db.Query(ctx, listDashboardFailuresByAgent, arg.WorkspaceID, arg.Since, arg.ProjectID)
+	rows, err := q.db.Query(ctx, listDashboardFailuresByAgent,
+		arg.WorkspaceID,
+		arg.Since,
+		arg.ProjectID,
+		arg.SquadScope,
+		arg.SquadID,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -512,6 +542,81 @@ func (q *Queries) ListDashboardFailuresByAgent(ctx context.Context, arg ListDash
 	for rows.Next() {
 		var i ListDashboardFailuresByAgentRow
 		if err := rows.Scan(&i.AgentID, &i.FailureReason, &i.TaskCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDashboardFailuresBySquad = `-- name: ListDashboardFailuresBySquad :many
+SELECT
+    COALESCE(atq.usage_squad_id, atq.squad_id)::uuid AS squad_id,
+    atq.agent_id,
+    CASE
+        WHEN atq.status = 'failed'
+            THEN COALESCE(NULLIF(atq.failure_reason, ''), 'unclassified')
+        ELSE ''
+    END AS failure_reason,
+    COUNT(*)::int AS task_count
+FROM agent_task_queue atq
+JOIN agent a ON a.id = atq.agent_id
+LEFT JOIN issue i ON i.id = atq.issue_id
+WHERE a.workspace_id = $1
+  AND atq.status IN ('completed', 'failed')
+  AND atq.completed_at IS NOT NULL
+  AND atq.completed_at >= $2::timestamptz
+  AND ($3::uuid IS NULL OR i.project_id = $3)
+  AND (
+      $4::text = ''
+      OR ($4::text = 'standalone' AND COALESCE(atq.usage_squad_id, atq.squad_id) IS NULL)
+      OR ($4::text = 'squad' AND COALESCE(atq.usage_squad_id, atq.squad_id) = $5::uuid)
+  )
+GROUP BY COALESCE(atq.usage_squad_id, atq.squad_id), atq.agent_id, 3
+ORDER BY 1 NULLS LAST, atq.agent_id, 3
+`
+
+type ListDashboardFailuresBySquadParams struct {
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	Since       pgtype.Timestamptz `json:"since"`
+	ProjectID   pgtype.UUID        `json:"project_id"`
+	SquadScope  string             `json:"squad_scope"`
+	SquadID     pgtype.UUID        `json:"squad_id"`
+}
+
+type ListDashboardFailuresBySquadRow struct {
+	SquadID       pgtype.UUID `json:"squad_id"`
+	AgentID       pgtype.UUID `json:"agent_id"`
+	FailureReason string      `json:"failure_reason"`
+	TaskCount     int32       `json:"task_count"`
+}
+
+// Per-(squad, agent, failure_reason) terminal-task counts for the Errors tab's
+// Squad breakdown. squad_id IS NULL represents standalone agent runs.
+func (q *Queries) ListDashboardFailuresBySquad(ctx context.Context, arg ListDashboardFailuresBySquadParams) ([]ListDashboardFailuresBySquadRow, error) {
+	rows, err := q.db.Query(ctx, listDashboardFailuresBySquad,
+		arg.WorkspaceID,
+		arg.Since,
+		arg.ProjectID,
+		arg.SquadScope,
+		arg.SquadID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDashboardFailuresBySquadRow{}
+	for rows.Next() {
+		var i ListDashboardFailuresBySquadRow
+		if err := rows.Scan(
+			&i.SquadID,
+			&i.AgentID,
+			&i.FailureReason,
+			&i.TaskCount,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -540,6 +645,11 @@ WHERE a.workspace_id = $1
   AND atq.completed_at IS NOT NULL
   AND atq.completed_at >= $4::timestamptz
   AND ($5::uuid IS NULL OR i.project_id = $5)
+  AND (
+      $6::text = ''
+      OR ($6::text = 'standalone' AND COALESCE(atq.usage_squad_id, atq.squad_id) IS NULL)
+      OR ($6::text = 'squad' AND COALESCE(atq.usage_squad_id, atq.squad_id) = $7::uuid)
+  )
 GROUP BY 1, 2, 3
 ORDER BY 1 DESC, 2 DESC, 3
 `
@@ -550,6 +660,8 @@ type ListDashboardFailuresDailyParams struct {
 	Hourly      bool               `json:"hourly"`
 	Since       pgtype.Timestamptz `json:"since"`
 	ProjectID   pgtype.UUID        `json:"project_id"`
+	SquadScope  string             `json:"squad_scope"`
+	SquadID     pgtype.UUID        `json:"squad_id"`
 }
 
 type ListDashboardFailuresDailyRow struct {
@@ -587,6 +699,8 @@ func (q *Queries) ListDashboardFailuresDaily(ctx context.Context, arg ListDashbo
 		arg.Hourly,
 		arg.Since,
 		arg.ProjectID,
+		arg.SquadScope,
+		arg.SquadID,
 	)
 	if err != nil {
 		return nil, err
@@ -631,6 +745,11 @@ WHERE a.workspace_id = $1
   AND atq.completed_at IS NOT NULL
   AND atq.completed_at >= $4::timestamptz
   AND ($5::uuid IS NULL OR i.project_id = $5)
+  AND (
+      $6::text = ''
+      OR ($6::text = 'standalone' AND COALESCE(atq.usage_squad_id, atq.squad_id) IS NULL)
+      OR ($6::text = 'squad' AND COALESCE(atq.usage_squad_id, atq.squad_id) = $7::uuid)
+  )
 GROUP BY 1, 2
 ORDER BY 1 DESC, 2 DESC
 `
@@ -641,6 +760,8 @@ type ListDashboardRunTimeDailyParams struct {
 	Hourly      bool               `json:"hourly"`
 	Since       pgtype.Timestamptz `json:"since"`
 	ProjectID   pgtype.UUID        `json:"project_id"`
+	SquadScope  string             `json:"squad_scope"`
+	SquadID     pgtype.UUID        `json:"squad_id"`
 }
 
 type ListDashboardRunTimeDailyRow struct {
@@ -679,6 +800,8 @@ func (q *Queries) ListDashboardRunTimeDaily(ctx context.Context, arg ListDashboa
 		arg.Hourly,
 		arg.Since,
 		arg.ProjectID,
+		arg.SquadScope,
+		arg.SquadID,
 	)
 	if err != nil {
 		return nil, err
@@ -692,6 +815,92 @@ func (q *Queries) ListDashboardRunTimeDaily(ctx context.Context, arg ListDashboa
 			&i.Hour,
 			&i.TotalSeconds,
 			&i.TaskCount,
+			&i.FailedCount,
+			&i.CancelledCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDashboardSquadRunTime = `-- name: ListDashboardSquadRunTime :many
+SELECT
+    COALESCE(atq.usage_squad_id, atq.squad_id)::uuid AS squad_id,
+    atq.agent_id,
+    COALESCE(
+        SUM(EXTRACT(EPOCH FROM (atq.completed_at - atq.started_at)))::bigint,
+        0
+    )::bigint AS total_seconds,
+    COUNT(*)::int AS task_count,
+    COUNT(*) FILTER (WHERE EXISTS (
+        SELECT 1 FROM task_usage tu WHERE tu.task_id = atq.id
+    ))::int AS metered_task_count,
+    COUNT(*) FILTER (WHERE atq.status = 'failed')::int AS failed_count,
+    COUNT(*) FILTER (WHERE atq.status = 'cancelled')::int AS cancelled_count
+FROM agent_task_queue atq
+JOIN agent a ON a.id = atq.agent_id
+LEFT JOIN issue i ON i.id = atq.issue_id
+WHERE a.workspace_id = $1
+  AND atq.status IN ('completed', 'failed', 'cancelled')
+  AND atq.started_at IS NOT NULL
+  AND atq.completed_at IS NOT NULL
+  AND atq.completed_at >= $2::timestamptz
+  AND ($3::uuid IS NULL OR i.project_id = $3)
+  AND (
+      $4::text = ''
+      OR ($4::text = 'standalone' AND COALESCE(atq.usage_squad_id, atq.squad_id) IS NULL)
+      OR ($4::text = 'squad' AND COALESCE(atq.usage_squad_id, atq.squad_id) = $5::uuid)
+  )
+GROUP BY COALESCE(atq.usage_squad_id, atq.squad_id), atq.agent_id
+ORDER BY total_seconds DESC
+`
+
+type ListDashboardSquadRunTimeParams struct {
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	Since       pgtype.Timestamptz `json:"since"`
+	ProjectID   pgtype.UUID        `json:"project_id"`
+	SquadScope  string             `json:"squad_scope"`
+	SquadID     pgtype.UUID        `json:"squad_id"`
+}
+
+type ListDashboardSquadRunTimeRow struct {
+	SquadID          pgtype.UUID `json:"squad_id"`
+	AgentID          pgtype.UUID `json:"agent_id"`
+	TotalSeconds     int64       `json:"total_seconds"`
+	TaskCount        int32       `json:"task_count"`
+	MeteredTaskCount int32       `json:"metered_task_count"`
+	FailedCount      int32       `json:"failed_count"`
+	CancelledCount   int32       `json:"cancelled_count"`
+}
+
+// Per-(squad, agent) terminal-task run time and task counts for the workspace.
+// squad_id IS NULL represents standalone (non-squad-triggered) agent runs.
+func (q *Queries) ListDashboardSquadRunTime(ctx context.Context, arg ListDashboardSquadRunTimeParams) ([]ListDashboardSquadRunTimeRow, error) {
+	rows, err := q.db.Query(ctx, listDashboardSquadRunTime,
+		arg.WorkspaceID,
+		arg.Since,
+		arg.ProjectID,
+		arg.SquadScope,
+		arg.SquadID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDashboardSquadRunTimeRow{}
+	for rows.Next() {
+		var i ListDashboardSquadRunTimeRow
+		if err := rows.Scan(
+			&i.SquadID,
+			&i.AgentID,
+			&i.TotalSeconds,
+			&i.TaskCount,
+			&i.MeteredTaskCount,
 			&i.FailedCount,
 			&i.CancelledCount,
 		); err != nil {
@@ -724,6 +933,11 @@ FROM task_usage_hourly
 WHERE workspace_id = $1
   AND bucket_hour >= $2::timestamptz
   AND ($3::uuid IS NULL OR project_id = $3)
+  AND (
+      $4::text = ''
+      OR ($4::text = 'standalone' AND squad_id IS NULL)
+      OR ($4::text = 'squad' AND squad_id = $5::uuid)
+  )
 GROUP BY agent_id, LOWER(provider), model
 ORDER BY agent_id, LOWER(provider), model
 `
@@ -732,6 +946,8 @@ type ListDashboardUsageByAgentParams struct {
 	WorkspaceID pgtype.UUID        `json:"workspace_id"`
 	Since       pgtype.Timestamptz `json:"since"`
 	ProjectID   pgtype.UUID        `json:"project_id"`
+	SquadScope  string             `json:"squad_scope"`
+	SquadID     pgtype.UUID        `json:"squad_id"`
 }
 
 type ListDashboardUsageByAgentRow struct {
@@ -765,7 +981,13 @@ type ListDashboardUsageByAgentRow struct {
 // provider is LOWER()-normalized so mixed-case historical rows merge with
 // new rows (see ListDashboardUsageDaily).
 func (q *Queries) ListDashboardUsageByAgent(ctx context.Context, arg ListDashboardUsageByAgentParams) ([]ListDashboardUsageByAgentRow, error) {
-	rows, err := q.db.Query(ctx, listDashboardUsageByAgent, arg.WorkspaceID, arg.Since, arg.ProjectID)
+	rows, err := q.db.Query(ctx, listDashboardUsageByAgent,
+		arg.WorkspaceID,
+		arg.Since,
+		arg.ProjectID,
+		arg.SquadScope,
+		arg.SquadID,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -890,6 +1112,105 @@ func (q *Queries) ListDashboardUsageByIssue(ctx context.Context, arg ListDashboa
 	return items, nil
 }
 
+const listDashboardUsageBySquad = `-- name: ListDashboardUsageBySquad :many
+SELECT
+    squad_id,
+    agent_id,
+    LOWER(provider) AS provider,
+    model,
+    SUM(input_tokens)::bigint        AS input_tokens,
+    SUM(output_tokens)::bigint       AS output_tokens,
+    SUM(cache_read_tokens)::bigint   AS cache_read_tokens,
+    SUM(cache_write_tokens)::bigint  AS cache_write_tokens,
+    SUM(cost_usd_ticks)::bigint                                          AS cost_usd_ticks,
+    SUM(COALESCE(uncosted_input_tokens, input_tokens))::bigint           AS uncosted_input_tokens,
+    SUM(COALESCE(uncosted_output_tokens, output_tokens))::bigint         AS uncosted_output_tokens,
+    SUM(COALESCE(uncosted_cache_read_tokens, cache_read_tokens))::bigint AS uncosted_cache_read_tokens,
+    SUM(COALESCE(uncosted_cache_write_tokens, cache_write_tokens))::bigint AS uncosted_cache_write_tokens,
+    SUM(task_count)::int             AS task_count
+FROM task_usage_hourly
+WHERE workspace_id = $1
+  AND bucket_hour >= $2::timestamptz
+  AND ($3::uuid IS NULL OR project_id = $3)
+  AND (
+      $4::text = ''
+      OR ($4::text = 'standalone' AND squad_id IS NULL)
+      OR ($4::text = 'squad' AND squad_id = $5::uuid)
+  )
+GROUP BY squad_id, agent_id, LOWER(provider), model
+ORDER BY squad_id NULLS LAST, agent_id, LOWER(provider), model
+`
+
+type ListDashboardUsageBySquadParams struct {
+	WorkspaceID pgtype.UUID        `json:"workspace_id"`
+	Since       pgtype.Timestamptz `json:"since"`
+	ProjectID   pgtype.UUID        `json:"project_id"`
+	SquadScope  string             `json:"squad_scope"`
+	SquadID     pgtype.UUID        `json:"squad_id"`
+}
+
+type ListDashboardUsageBySquadRow struct {
+	SquadID                  pgtype.UUID `json:"squad_id"`
+	AgentID                  pgtype.UUID `json:"agent_id"`
+	Provider                 string      `json:"provider"`
+	Model                    string      `json:"model"`
+	InputTokens              int64       `json:"input_tokens"`
+	OutputTokens             int64       `json:"output_tokens"`
+	CacheReadTokens          int64       `json:"cache_read_tokens"`
+	CacheWriteTokens         int64       `json:"cache_write_tokens"`
+	CostUsdTicks             int64       `json:"cost_usd_ticks"`
+	UncostedInputTokens      int64       `json:"uncosted_input_tokens"`
+	UncostedOutputTokens     int64       `json:"uncosted_output_tokens"`
+	UncostedCacheReadTokens  int64       `json:"uncosted_cache_read_tokens"`
+	UncostedCacheWriteTokens int64       `json:"uncosted_cache_write_tokens"`
+	TaskCount                int32       `json:"task_count"`
+}
+
+// Per-(squad, agent, provider, model) token aggregates from `task_usage_hourly`.
+// Preserves agent_id so the UI can render both squad-overall totals and inline
+// member breakdowns from one payload, while keeping provider+model for pricing.
+// squad_id IS NULL represents standalone (non-squad-triggered) agent runs.
+func (q *Queries) ListDashboardUsageBySquad(ctx context.Context, arg ListDashboardUsageBySquadParams) ([]ListDashboardUsageBySquadRow, error) {
+	rows, err := q.db.Query(ctx, listDashboardUsageBySquad,
+		arg.WorkspaceID,
+		arg.Since,
+		arg.ProjectID,
+		arg.SquadScope,
+		arg.SquadID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDashboardUsageBySquadRow{}
+	for rows.Next() {
+		var i ListDashboardUsageBySquadRow
+		if err := rows.Scan(
+			&i.SquadID,
+			&i.AgentID,
+			&i.Provider,
+			&i.Model,
+			&i.InputTokens,
+			&i.OutputTokens,
+			&i.CacheReadTokens,
+			&i.CacheWriteTokens,
+			&i.CostUsdTicks,
+			&i.UncostedInputTokens,
+			&i.UncostedOutputTokens,
+			&i.UncostedCacheReadTokens,
+			&i.UncostedCacheWriteTokens,
+			&i.TaskCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDashboardUsageDaily = `-- name: ListDashboardUsageDaily :many
 SELECT
     DATE(bucket_hour AT TIME ZONE $2::text) AS date,
@@ -910,6 +1231,11 @@ FROM task_usage_hourly
 WHERE workspace_id = $1
   AND bucket_hour >= $4::timestamptz
   AND ($5::uuid IS NULL OR project_id = $5)
+  AND (
+      $6::text = ''
+      OR ($6::text = 'standalone' AND squad_id IS NULL)
+      OR ($6::text = 'squad' AND squad_id = $7::uuid)
+  )
 GROUP BY 1, 2, LOWER(provider), model
 ORDER BY 1 DESC, 2 DESC, LOWER(provider), model
 `
@@ -920,6 +1246,8 @@ type ListDashboardUsageDailyParams struct {
 	Hourly      bool               `json:"hourly"`
 	Since       pgtype.Timestamptz `json:"since"`
 	ProjectID   pgtype.UUID        `json:"project_id"`
+	SquadScope  string             `json:"squad_scope"`
+	SquadID     pgtype.UUID        `json:"squad_id"`
 }
 
 type ListDashboardUsageDailyRow struct {
@@ -963,6 +1291,8 @@ func (q *Queries) ListDashboardUsageDaily(ctx context.Context, arg ListDashboard
 		arg.Hourly,
 		arg.Since,
 		arg.ProjectID,
+		arg.SquadScope,
+		arg.SquadID,
 	)
 	if err != nil {
 		return nil, err
@@ -1006,7 +1336,8 @@ SELECT
     tu.output_tokens,
     tu.cache_read_tokens,
     tu.cache_write_tokens,
-    tu.cost_usd_ticks
+    tu.cost_usd_ticks,
+    tu.credits_micros
 FROM task_usage tu
 JOIN agent_task_queue atq ON atq.id = tu.task_id
 WHERE atq.issue_id = $1
@@ -1022,6 +1353,7 @@ type ListIssueTaskUsageRow struct {
 	CacheReadTokens  int64       `json:"cache_read_tokens"`
 	CacheWriteTokens int64       `json:"cache_write_tokens"`
 	CostUsdTicks     pgtype.Int8 `json:"cost_usd_ticks"`
+	CreditsMicros    pgtype.Int8 `json:"credits_micros"`
 }
 
 // Per-(task, provider, model) usage rows for every task on one issue — the
@@ -1054,6 +1386,7 @@ func (q *Queries) ListIssueTaskUsage(ctx context.Context, issueID pgtype.UUID) (
 			&i.CacheReadTokens,
 			&i.CacheWriteTokens,
 			&i.CostUsdTicks,
+			&i.CreditsMicros,
 		); err != nil {
 			return nil, err
 		}
@@ -1087,6 +1420,57 @@ func (q *Queries) ListTaskContextTokens(ctx context.Context, taskIds []pgtype.UU
 	for rows.Next() {
 		var i ListTaskContextTokensRow
 		if err := rows.Scan(&i.TaskID, &i.LastContextTokens); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTaskUsageByIDs = `-- name: ListTaskUsageByIDs :many
+SELECT task_id, provider, model, input_tokens, output_tokens,
+       cache_read_tokens, cache_write_tokens, cost_usd_ticks, credits_micros
+FROM task_usage
+WHERE task_id = ANY($1::uuid[])
+ORDER BY task_id, model
+`
+
+type ListTaskUsageByIDsRow struct {
+	TaskID           pgtype.UUID `json:"task_id"`
+	Provider         string      `json:"provider"`
+	Model            string      `json:"model"`
+	InputTokens      int64       `json:"input_tokens"`
+	OutputTokens     int64       `json:"output_tokens"`
+	CacheReadTokens  int64       `json:"cache_read_tokens"`
+	CacheWriteTokens int64       `json:"cache_write_tokens"`
+	CostUsdTicks     pgtype.Int8 `json:"cost_usd_ticks"`
+	CreditsMicros    pgtype.Int8 `json:"credits_micros"`
+}
+
+// Only called with task IDs selected through an authorized issue scope.
+func (q *Queries) ListTaskUsageByIDs(ctx context.Context, taskIds []pgtype.UUID) ([]ListTaskUsageByIDsRow, error) {
+	rows, err := q.db.Query(ctx, listTaskUsageByIDs, taskIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTaskUsageByIDsRow{}
+	for rows.Next() {
+		var i ListTaskUsageByIDsRow
+		if err := rows.Scan(
+			&i.TaskID,
+			&i.Provider,
+			&i.Model,
+			&i.InputTokens,
+			&i.OutputTokens,
+			&i.CacheReadTokens,
+			&i.CacheWriteTokens,
+			&i.CostUsdTicks,
+			&i.CreditsMicros,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1134,8 +1518,8 @@ func (q *Queries) UpsertTaskContextUsage(ctx context.Context, arg UpsertTaskCont
 }
 
 const upsertTaskUsage = `-- name: UpsertTaskUsage :exec
-INSERT INTO task_usage (task_id, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd_ticks, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
+INSERT INTO task_usage (task_id, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd_ticks, credits_micros, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())
 ON CONFLICT (task_id, provider, model)
 DO UPDATE SET
     input_tokens = EXCLUDED.input_tokens,
@@ -1143,6 +1527,7 @@ DO UPDATE SET
     cache_read_tokens = EXCLUDED.cache_read_tokens,
     cache_write_tokens = EXCLUDED.cache_write_tokens,
     cost_usd_ticks = EXCLUDED.cost_usd_ticks,
+    credits_micros = EXCLUDED.credits_micros,
     updated_at = now()
 `
 
@@ -1155,6 +1540,7 @@ type UpsertTaskUsageParams struct {
 	CacheReadTokens  int64       `json:"cache_read_tokens"`
 	CacheWriteTokens int64       `json:"cache_write_tokens"`
 	CostUsdTicks     pgtype.Int8 `json:"cost_usd_ticks"`
+	CreditsMicros    pgtype.Int8 `json:"credits_micros"`
 }
 
 // Bumps `updated_at` on INSERT and on conflict so the hourly-rollup worker
@@ -1164,6 +1550,7 @@ type UpsertTaskUsageParams struct {
 // cost_usd_ticks is the provider's own price for this usage (1e-10 USD), NULL
 // when it reports none. It is overwritten like the token counters so a
 // corrected report replaces the previous figure rather than accumulating.
+// credits_micros follows the same rule for providers that bill in credits.
 func (q *Queries) UpsertTaskUsage(ctx context.Context, arg UpsertTaskUsageParams) error {
 	_, err := q.db.Exec(ctx, upsertTaskUsage,
 		arg.TaskID,
@@ -1174,6 +1561,7 @@ func (q *Queries) UpsertTaskUsage(ctx context.Context, arg UpsertTaskUsageParams
 		arg.CacheReadTokens,
 		arg.CacheWriteTokens,
 		arg.CostUsdTicks,
+		arg.CreditsMicros,
 	)
 	return err
 }

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   aggregateAgentFailures,
+  aggregateSquadDashboardRows,
+  aggregateSquadFailures,
   anonymizeUnresolvedAgentRows,
   UNRESOLVED_AGENTS_ROW_ID,
   aggregateAgentTokens,
@@ -16,17 +18,15 @@ import {
   computeDailyTotals,
   computeFailureTotals,
   DELETED_AGENTS_ROW_ID,
+  DELETED_SQUADS_ROW_ID,
   formatDuration,
   hasRateSample,
   isSyntheticAgentRow,
+  isSyntheticSquadRow,
   mergeAgentDashboardRows,
   RESTRICTED_AGENTS_ROW_ID,
   sortAgentFailures,
-  aggregateModelTokens,
-  aggregateDailyTokens,
-  aggregateDailyTime,
-  bucketKey,
-  formatShare,
+  sortSquadFailures,
 } from "./utils";
 
 describe("aggregateDailyCost", () => {
@@ -920,89 +920,126 @@ describe("anonymizeUnresolvedAgentRows", () => {
   });
 });
 
-describe("aggregateModelTokens / formatShare", () => {
-  const row = (model: string, provider: string, input: number, output: number) =>
-    ({
-      date: "2026-05-19",
-      provider,
-      model,
-      input_tokens: input,
-      output_tokens: output,
-      cache_read_tokens: 10,
-      cache_write_tokens: 0,
-      task_count: 1,
-    }) as Parameters<typeof aggregateModelTokens>[0][number];
+describe("aggregateSquadDashboardRows", () => {
+  it("groups leader + delegated member usage under each squad and leaves standalone runs out", () => {
+    const rows = aggregateSquadDashboardRows(
+      [
+        {
+          squad_id: "squad-jsquad",
+          agent_id: "xeon",
+          provider: "claude",
+          model: "claude-sonnet-4-6",
+          input_tokens: 1_000_000,
+          output_tokens: 0,
+          cache_read_tokens: 0,
+          cache_write_tokens: 0,
+          task_count: 2,
+        },
+        {
+          squad_id: "squad-jsquad",
+          agent_id: "emacs",
+          provider: "claude",
+          model: "claude-sonnet-4-6",
+          input_tokens: 2_000_000,
+          output_tokens: 0,
+          cache_read_tokens: 0,
+          cache_write_tokens: 0,
+          task_count: 3,
+        },
+        {
+          squad_id: "",
+          agent_id: "emacs",
+          provider: "claude",
+          model: "claude-sonnet-4-6",
+          input_tokens: 500_000,
+          output_tokens: 0,
+          cache_read_tokens: 0,
+          cache_write_tokens: 0,
+          task_count: 1,
+        },
+      ],
+      [
+        { squad_id: "squad-jsquad", agent_id: "xeon", total_seconds: 120, task_count: 2, failed_count: 0, cancelled_count: 0 },
+        { squad_id: "squad-jsquad", agent_id: "emacs", total_seconds: 300, task_count: 3, failed_count: 1, cancelled_count: 0 },
+        { squad_id: "", agent_id: "emacs", total_seconds: 60, task_count: 1, failed_count: 0, cancelled_count: 0 },
+      ],
+      new Set(["xeon", "emacs"]),
+      new Set(["squad-jsquad"]),
+    );
 
-  it("folds days and providers into one row per model, heaviest first", () => {
-    const rows = aggregateModelTokens([
-      row("small", "a", 1, 1),
-      row("big", "a", 100, 50),
-      row("big", "b", 100, 50),
-    ]);
-    expect(rows.map((r) => r.key)).toEqual(["big", "small"]);
-    expect(rows[0]).toMatchObject({ input: 200, output: 100, cacheRead: 20 });
+    expect(rows.map((r) => r.squadId)).toEqual(["squad-jsquad"]);
+    const jsquad = rows[0]!;
+    expect(jsquad.tokens).toBe(3_000_000);
+    expect(jsquad.cost).toBeCloseTo(9, 2);
+    expect(jsquad.seconds).toBe(420);
+    expect(jsquad.taskCount).toBe(5);
+    expect(jsquad.members.map((m) => m.agentId)).toEqual(["emacs", "xeon"]);
   });
 
-  it("formats share and guards a zero total", () => {
-    expect(formatShare(1, 4)).toBe("25%");
-    expect(formatShare(1, 30)).toBe("3.3%");
-    expect(formatShare(5, 0)).toBe("—");
+  it("returns no rows when every run is standalone", () => {
+    const rows = aggregateSquadDashboardRows(
+      [
+        {
+          squad_id: "",
+          agent_id: "emacs",
+          provider: "claude",
+          model: "claude-sonnet-4-6",
+          input_tokens: 500_000,
+          output_tokens: 0,
+          cache_read_tokens: 0,
+          cache_write_tokens: 0,
+          task_count: 1,
+        },
+      ],
+      [
+        { squad_id: "", agent_id: "emacs", total_seconds: 60, task_count: 1, failed_count: 0, cancelled_count: 0 },
+      ],
+      new Set(["emacs"]),
+      new Set(["squad-jsquad"]),
+    );
+
+    expect(rows).toEqual([]);
+  });
+
+  it("buckets unknown/deleted squad IDs and unknown agents cleanly", () => {
+    const rows = aggregateSquadDashboardRows(
+      [],
+      [
+        { squad_id: "gone-squad", agent_id: "gone-agent", total_seconds: 180, task_count: 2, failed_count: 0, cancelled_count: 0 },
+      ],
+      new Set(["xeon"]),
+      new Set(["squad-jsquad"]),
+    );
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.squadId).toBe(DELETED_SQUADS_ROW_ID);
+    expect(isSyntheticSquadRow(rows[0]!.squadId)).toBe(true);
+    expect(rows[0]!.members.map((m) => m.agentId)).toEqual([DELETED_AGENTS_ROW_ID]);
   });
 });
 
-describe("rolling 24h hourly buckets", () => {
-  const usage = (date: string, hour: number | undefined, input: number) => ({
-    date,
-    hour,
-    provider: "claude",
-    model: "claude-sonnet-4-6",
-    input_tokens: input,
-    output_tokens: 0,
-    cache_read_tokens: 0,
-    cache_write_tokens: 0,
-    task_count: 1,
-  });
+describe("aggregateSquadFailures & sortSquadFailures", () => {
+  it("computes per-squad error rates and demotes small-sample squads on rate sort", () => {
+    const rows = aggregateSquadFailures(
+      [
+        { squad_id: "squad-a", agent_id: "a1", failure_reason: "", task_count: 16 },
+        { squad_id: "squad-a", agent_id: "a1", failure_reason: "timeout", task_count: 4 },
+        { squad_id: "squad-b", agent_id: "a2", failure_reason: "timeout", task_count: 2 },
+        { squad_id: "", agent_id: "a3", failure_reason: "", task_count: 10 },
+        { squad_id: "", agent_id: "a3", failure_reason: "agent_error.provider_auth_or_access", task_count: 5 },
+      ],
+      new Set(["squad-a", "squad-b"]),
+    );
 
-  it("keys a row by date alone, or date and hour when split per hour", () => {
-    expect(bucketKey({ date: "2026-11-16" })).toBe("2026-11-16");
-    expect(bucketKey({ date: "2026-11-16", hour: 9 })).toBe("2026-11-16T09");
-  });
-
-  it("keeps hours of the same date apart and orders them across midnight", () => {
-    const result = aggregateDailyTokens([
-      usage("2026-11-16", 1, 10),
-      usage("2026-11-15", 23, 5),
-      usage("2026-11-16", 1, 7),
-      usage("2026-11-15", 22, 3),
+    // Standalone runs (squad_id "") are not a squad and stay out of the list.
+    expect(sortSquadFailures(rows, "failed").map((r) => r.squadId)).toEqual([
+      "squad-a",
+      "squad-b",
     ]);
-    expect(result.map((r) => r.date)).toEqual([
-      "2026-11-15T22",
-      "2026-11-15T23",
-      "2026-11-16T01",
+    // squad-b is 100% failed but only 2 runs (< MIN_RATE_SAMPLE=10), so demoted below squad-a (20%).
+    expect(sortSquadFailures(rows, "rate").map((r) => r.squadId)).toEqual([
+      "squad-a",
+      "squad-b",
     ]);
-    expect(result.map((r) => r.input)).toEqual([3, 5, 17]);
-    expect(result.map((r) => r.label)).toEqual(["22:00", "23:00", "01:00"]);
-  });
-
-  it("labels date-only rows as before", () => {
-    const [row] = aggregateDailyTokens([usage("2026-05-10", undefined, 1)]);
-    expect(row?.label).toBe("5/10");
-  });
-
-  it("orders hourly run-time and task rows across midnight too", () => {
-    const rows = [
-      { date: "2026-11-16", hour: 0, total_seconds: 60, task_count: 1, failed_count: 0, cancelled_count: 0 },
-      { date: "2026-11-15", hour: 23, total_seconds: 30, task_count: 2, failed_count: 1, cancelled_count: 0 },
-    ];
-    expect(aggregateDailyTime(rows).map((r) => r.label)).toEqual(["23:00", "00:00"]);
-    expect(aggregateDailyTasks(rows).map((r) => r.failed)).toEqual([1, 0]);
-  });
-
-  it("splits hourly failure rows per hour", () => {
-    const result = aggregateDailyErrors([
-      { date: "2026-11-15", hour: 23, failure_reason: "", task_count: 2 },
-      { date: "2026-11-16", hour: 0, failure_reason: "", task_count: 1 },
-    ]);
-    expect(result.map((r) => r.label)).toEqual(["23:00", "00:00"]);
   });
 });

@@ -8,24 +8,35 @@
   "filter": {
     "project_label": "Project",
     "all_projects": "All projects",
-    "range_days": "{{n}}D",
-    "range_hours": "{{n}}H",
-    "custom_period": "Custom period",
-    "custom_days_placeholder": "Number of days (1–180)",
-    "custom_apply": "Apply",
-    "period_label": "Period"
+    "period_label": "Period",
+    "attribution_label": "Attribution",
+    "all_attribution": "All attribution",
+    "standalone_only": "Standalone agents only",
+    "squads_group": "Squads"
+  },
+  "history_limit": {
+    "note": "Your plan covers the last {{days}} days. Upgrade to see earlier data. Nothing is deleted.",
+    "fell_back": "Showing the last {{days}} days — the limit for your current plan.",
+    "view_plans": "View plans",
+    "locked": "Not included in your plan",
+    "plan": {
+      "pro": "Pro",
+      "business": "Business"
+    }
   },
   "kpi": {
-    "cost_label": "Cost · {{range}}",
-    "tokens_label": "Tokens · {{range}}",
+    "cost_label": "Cost · {{days}}D",
+    "tokens_label": "Tokens · {{days}}D",
     "tokens_hint": "Input {{input}} · Output {{output}}",
-    "run_time_label": "Run time · {{range}}",
+    "run_time_label": "Run time · {{days}}D",
     "run_time_hint": "Across {{tasks}} runs",
-    "tasks_label": "Runs · {{range}}",
-    "tasks_hint": "{{failed}} failed"
+    "tasks_label": "Runs · {{days}}D",
+    "tasks_hint": "{{failed}} failed",
+    "cost_squad_hint": "{{name}} overall (incl. delegated members)",
+    "cost_squad_share_hint": "Squad-triggered {{cost}} ({{pct}}%)"
   },
   "dim": {
-    "label": "Dimension",
+    "label": "Interval",
     "daily": "Daily",
     "weekly": "Weekly"
   },
@@ -51,12 +62,12 @@
     "partial_label": "{{range}} (partial · {{covered}} / 7 days)"
   },
   "errors": {
-    "kpi_failed_label": "Failed runs · {{range}}",
+    "kpi_failed_label": "Failed runs · {{days}}D",
     "kpi_failed_hint": "Of {{total}} runs",
-    "kpi_rate_label": "Failure rate · {{range}}",
-    "kpi_agents_label": "Agents affected · {{range}}",
-    "kpi_agents_hint": "Worst {{name}} · {{count}}",
-    "tooltip_rate": "Error rate",
+    "kpi_rate_label": "Failure rate · {{days}}D",
+    "kpi_agents_label": "Agents affected · {{days}}D",
+    "kpi_agents_hint": "Most: {{name}} ({{count}} failed)",
+    "tooltip_rate": "Failure rate",
     "class": {
       "auth": "Auth",
       "rate_limit": "Rate limit",
@@ -71,8 +82,8 @@
     "mix_title": "Failure mix · {{failed}}",
     "mix_label": "Failure mix",
     "codes_label": "Error codes",
-    "by_agent": "Top offenders",
-    "sort_label": "Rank offenders by",
+    "by_agent": "Errors by agent",
+    "sort_label": "Rank agents by",
     "sort_failed": "Failures",
     "sort_rate": "Rate",
     "header_agent": "Agent",
@@ -81,11 +92,12 @@
     "header_rate": "Rate",
     "other_agents": "Other agents",
     "low_sample": "Fewer than {{count}} runs in this window — this rate is not meaningful.",
-    "no_data": "No failed runs in this window.",
+    "no_data": "No failed runs in this window",
     "show_reasons": "Show error codes",
     "hide_reasons": "Hide error codes",
     "show_all": "Show all {{count}}",
-    "show_less": "Show top {{count}}"
+    "show_less": "Show top {{count}}",
+    "by_squad": "Errors by squad"
   },
   "leaderboard": {
     "title": "Leaderboard",
@@ -106,38 +118,22 @@
     "usage_totals_pending": "Usage totals are still being processed",
     "show_all": "Show all",
     "show_less": "Show top {{count}}",
-    "no_data": "No agent activity in this window."
+    "no_data": "No agent activity in this window.",
+    "group_label": "Group leaderboard by",
+    "group_agent": "Agents",
+    "group_squad": "Squads",
+    "header_squad": "Squad",
+    "squad_caption": "{{count}} squads",
+    "squad_members_title": "{{name}} member breakdown",
+    "squad_members_count": "{{count}} members involved",
+    "deleted_squads": "Deleted squads",
+    "toggle_squad_members": "Toggle members for {{name}}"
   },
   "empty": {
     "title": "No usage yet",
-    "body": "Run agents to see token usage and run time."
+    "body": "Once agents start running, token usage, cost, and failure rate show up here."
   },
   "duration": {
     "less_than_minute": "<1m"
-  },
-  "breakdown": {
-    "models_title": "Models",
-    "tasks_title": "Top tasks",
-    "header_model": "Model",
-    "header_task": "Task",
-    "input": "Input",
-    "output": "Output",
-    "cache_read": "Cache read",
-    "cache_write": "Cache write",
-    "total": "Total",
-    "share": "Share",
-    "no_data": "No usage in this window."
-  },
-  "context": {
-    "title": "Agent context size",
-    "threshold": "Highlight above (k tokens)",
-    "no_data": "No context data in this window yet.",
-    "chart_label": "Peak context per day",
-    "agent": "Agent",
-    "peak": "Peak",
-    "average": "Average",
-    "calls": "Model calls",
-    "runs": "Runs",
-    "other_agents": "Other agents"
   }
 }

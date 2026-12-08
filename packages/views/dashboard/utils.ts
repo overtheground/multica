@@ -1,10 +1,13 @@
 import type {
   DashboardUsageDaily,
   DashboardUsageByAgent,
+  DashboardUsageBySquad,
   DashboardAgentRunTime,
+  DashboardSquadRunTime,
   DashboardRunTimeDaily,
   DashboardFailureDaily,
   DashboardFailureByAgent,
+  DashboardFailureBySquad,
 } from "@multica/core/types";
 import {
   FAILURE_CLASSES,
@@ -54,16 +57,7 @@ export interface DailyCostStack {
   total: number;
 }
 
-// Chart bucket key of a date-bucketed row: the date, or `date + hour` for the
-// rolling 24h window where the server splits every day per hour. ISO-shaped
-// either way, so keys sort chronologically as plain strings.
-export function bucketKey(r: { date: string; hour?: number }): string {
-  return r.hour == null ? r.date : `${r.date}T${String(r.hour).padStart(2, "0")}`;
-}
-
 function formatDateLabel(d: string): string {
-  // Hourly bucket key ("2026-11-16T09") → the hour axis label.
-  if (d.length > 10 && d[10] === "T") return `${d.slice(11, 13)}:00`;
   // Anchor to local midnight so the formatted label matches the bucket the
   // server picked (which is already in workspace time). Pasting the raw
   // date as the body of `new Date()` would interpret it as UTC and shift
@@ -82,8 +76,7 @@ export function aggregateDailyCost(usage: DashboardUsageDaily[]): DailyCostStack
   >();
   for (const u of usage) {
     const b = estimateCostBreakdown(u);
-    const key = bucketKey(u);
-    const entry = map.get(key) ?? {
+    const entry = map.get(u.date) ?? {
       input: 0,
       output: 0,
       cacheRead: 0,
@@ -93,7 +86,7 @@ export function aggregateDailyCost(usage: DashboardUsageDaily[]): DailyCostStack
     entry.output += b.output;
     entry.cacheRead += b.cacheRead;
     entry.cacheWrite += b.cacheWrite;
-    map.set(key, entry);
+    map.set(u.date, entry);
   }
   const round = (n: number) => Math.round(n * 100) / 100;
   return Array.from(map.entries())
@@ -127,8 +120,7 @@ export function aggregateDailyTokens(usage: DashboardUsageDaily[]): DailyTokenDa
     { input: number; output: number; cacheRead: number; cacheWrite: number }
   >();
   for (const u of usage) {
-    const key = bucketKey(u);
-    const entry = map.get(key) ?? {
+    const entry = map.get(u.date) ?? {
       input: 0,
       output: 0,
       cacheRead: 0,
@@ -138,7 +130,7 @@ export function aggregateDailyTokens(usage: DashboardUsageDaily[]): DailyTokenDa
     entry.output += u.output_tokens;
     entry.cacheRead += u.cache_read_tokens;
     entry.cacheWrite += u.cache_write_tokens;
-    map.set(key, entry);
+    map.set(u.date, entry);
   }
   return Array.from(map.entries())
     .toSorted(([a], [b]) => a.localeCompare(b))
@@ -388,7 +380,18 @@ interface WeekShell {
 // carries the labels and partial-week metadata the chart components consume;
 // downstream aggregators fold their own per-week values onto the matching
 // shell.
-function buildWeekShells(tz: string, weekCount: number): WeekShell[] {
+//
+// `earliestDay` is the first day the plan lets the page read (MUL-9490). The
+// leftmost week it cuts into is partial like the current week: it covers only
+// the days from `earliestDay` on, and the tooltip says how many. The weekly
+// aggregators also drop rows dated before it: a replica still on the old
+// policy can answer the over-fetched weekly request with days the plan no
+// longer covers.
+function buildWeekShells(
+  tz: string,
+  weekCount: number,
+  earliestDay: string | null = null,
+): WeekShell[] {
   const count = Math.max(1, Math.floor(weekCount));
   const today = todayIso(tz);
   const currentWeekStart = weekStartIso(today);
@@ -397,22 +400,31 @@ function buildWeekShells(tz: string, weekCount: number): WeekShell[] {
   for (let i = 0; i < count; i++) {
     const weekStart = addDaysIso(firstWeekStart, i * 7);
     const weekEnd = addDaysIso(weekStart, 6);
-    const partial = today < weekEnd;
-    // Inclusive count of how many days of this week have actually elapsed.
-    // Closed weeks sit at 7; the current week reports 1..6.
-    const clampedToday =
-      today < weekStart ? weekStart : today < weekEnd ? today : weekEnd;
-    const elapsed = Math.min(7, Math.max(1, diffDaysIso(weekStart, clampedToday) + 1));
+    const daysCovered = coveredDaysInWeek(weekStart, weekEnd, today, earliestDay);
     shells.push({
       weekStart,
       weekEnd,
       label: formatShortDate(weekStart),
       rangeLabel: `${formatShortDate(weekStart)} – ${formatShortDate(weekEnd)}`,
-      partial,
-      daysCovered: partial ? elapsed : 7,
+      partial: daysCovered < 7,
+      daysCovered,
     });
   }
   return shells;
+}
+
+// Inclusive count of the week's days that have elapsed and that the plan
+// covers: 7 for a whole week, fewer for the current week or for the leftmost
+// week the plan cuts into.
+export function coveredDaysInWeek(
+  weekStart: string,
+  weekEnd: string,
+  today: string,
+  earliestDay: string | null,
+): number {
+  const from = earliestDay && earliestDay > weekStart ? earliestDay : weekStart;
+  const to = today < weekEnd ? today : weekEnd;
+  return Math.min(7, Math.max(1, diffDaysIso(from, to) + 1));
 }
 
 function diffDaysIso(from: string, to: string): number {
@@ -427,11 +439,13 @@ export function aggregateWeeklyTime(
   rows: DashboardRunTimeDaily[],
   tz: string,
   weekCount: number,
+  earliestDay: string | null = null,
 ): WeeklyTimeData[] {
-  const shells = buildWeekShells(tz, weekCount);
+  const shells = buildWeekShells(tz, weekCount, earliestDay);
   const totals = new Map<string, number>();
   for (const shell of shells) totals.set(shell.weekStart, 0);
   for (const r of rows) {
+    if (earliestDay && r.date < earliestDay) continue;
     const wkStart = weekStartIso(r.date);
     if (!totals.has(wkStart)) continue;
     totals.set(wkStart, (totals.get(wkStart) ?? 0) + r.total_seconds);
@@ -443,8 +457,9 @@ export function aggregateWeeklyTasks(
   rows: DashboardRunTimeDaily[],
   tz: string,
   weekCount: number,
+  earliestDay: string | null = null,
 ): WeeklyTasksData[] {
-  const shells = buildWeekShells(tz, weekCount);
+  const shells = buildWeekShells(tz, weekCount, earliestDay);
   const buckets = new Map<
     string,
     { completed: number; failed: number; cancelled: number }
@@ -452,6 +467,7 @@ export function aggregateWeeklyTasks(
   for (const shell of shells)
     buckets.set(shell.weekStart, { completed: 0, failed: 0, cancelled: 0 });
   for (const r of rows) {
+    if (earliestDay && r.date < earliestDay) continue;
     const wkStart = weekStartIso(r.date);
     const bucket = buckets.get(wkStart);
     if (!bucket) continue;
@@ -478,10 +494,10 @@ export function aggregateWeeklyTasks(
 // DailyTimeChart. Sorted ascending so the x-axis reads oldest-to-newest,
 // matching the cost / tokens aggregators.
 export function aggregateDailyTime(rows: DashboardRunTimeDaily[]): DailyTimeData[] {
-  return rows.toSorted((a, b) => bucketKey(a).localeCompare(bucketKey(b)))
+  return rows.toSorted((a, b) => a.date.localeCompare(b.date))
     .map((r) => ({
-      date: bucketKey(r),
-      label: formatDateLabel(bucketKey(r)),
+      date: r.date,
+      label: formatDateLabel(r.date),
       totalSeconds: r.total_seconds,
     }));
 }
@@ -492,14 +508,14 @@ export function aggregateDailyTime(rows: DashboardRunTimeDaily[]): DailyTimeData
 // is the remainder. Subtracting cancelled matters: without it a run the user
 // stopped would render in the green "completed" segment.
 export function aggregateDailyTasks(rows: DashboardRunTimeDaily[]): DailyTasksData[] {
-  return rows.toSorted((a, b) => bucketKey(a).localeCompare(bucketKey(b)))
+  return rows.toSorted((a, b) => a.date.localeCompare(b.date))
     .map((r) => {
       const failed = r.failed_count;
       const cancelled = r.cancelled_count;
       const completed = Math.max(0, r.task_count - failed - cancelled);
       return {
-        date: bucketKey(r),
-        label: formatDateLabel(bucketKey(r)),
+        date: r.date,
+        label: formatDateLabel(r.date),
         completed,
         failed,
         cancelled,
@@ -573,11 +589,10 @@ export function aggregateDailyErrors(
 ): DailyErrorsData[] {
   const map = new Map<string, FailureClassCounts & FailureBucketTotals>();
   for (const r of rows) {
-    const key = bucketKey(r);
-    let entry = map.get(key);
+    let entry = map.get(r.date);
     if (!entry) {
       entry = { ...emptyClassCounts(), failed: 0, total: 0 };
-      map.set(key, entry);
+      map.set(r.date, entry);
     }
     foldFailureRow(entry, r.failure_reason, r.task_count);
   }
@@ -597,13 +612,15 @@ export function aggregateWeeklyErrors(
   rows: DashboardFailureDaily[],
   tz: string,
   weekCount: number,
+  earliestDay: string | null = null,
 ): WeeklyErrorsData[] {
-  const shells = buildWeekShells(tz, weekCount);
+  const shells = buildWeekShells(tz, weekCount, earliestDay);
   const buckets = new Map<string, FailureClassCounts & FailureBucketTotals>();
   for (const shell of shells) {
     buckets.set(shell.weekStart, { ...emptyClassCounts(), failed: 0, total: 0 });
   }
   for (const r of rows) {
+    if (earliestDay && r.date < earliestDay) continue;
     const bucket = buckets.get(weekStartIso(r.date));
     if (!bucket) continue;
     foldFailureRow(bucket, r.failure_reason, r.task_count);
@@ -824,40 +841,190 @@ export function anonymizeUnresolvedAgentRows(
   );
 }
 
-export interface TokenBreakdownRow {
-  key: string;
-  input: number;
-  output: number;
-  cacheRead: number;
-  cacheWrite: number;
+// Synthetic squadId sentinel for the Squad-grouped leaderboard & Errors tab.
+export const DELETED_SQUADS_ROW_ID = "__deleted_squads__";
+
+export function isSyntheticSquadRow(squadId: string): boolean {
+  return squadId === DELETED_SQUADS_ROW_ID;
 }
 
-export function tokenBreakdownTotal(r: TokenBreakdownRow): number {
-  return r.input + r.output + r.cacheRead + r.cacheWrite;
+export interface SquadDashboardRow {
+  squadId: string;
+  tokens: number;
+  cost: number;
+  seconds: number;
+  taskCount: number;
+  unreportedTaskCount: number;
+  hasReportedUsage: boolean;
+  hasUsageTotals: boolean;
+  members: AgentDashboardRow[];
 }
 
-// Fold the per-(date, provider, model) rows into one row per model for the
-// "Models" card, heaviest first. Provider is dropped on purpose: the card
-// answers "which model", and a model served by two providers is one line.
-export function aggregateModelTokens(usage: DashboardUsageDaily[]): TokenBreakdownRow[] {
-  const map = new Map<string, TokenBreakdownRow>();
-  for (const u of usage) {
-    const key = u.model || "unknown";
-    const row = map.get(key) ?? { key, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-    row.input += u.input_tokens;
-    row.output += u.output_tokens;
-    row.cacheRead += u.cache_read_tokens;
-    row.cacheWrite += u.cache_write_tokens;
-    map.set(key, row);
+// Returns null for standalone (non-squad-triggered) runs: the Squad grouping
+// ranks squads only, and the Agent grouping already covers those runs.
+function normalizeSquadBucketId(
+  rawSquadId: string,
+  knownSquadIds: ReadonlySet<string> | null,
+): string | null {
+  if (!rawSquadId) return null;
+  if (knownSquadIds && !knownSquadIds.has(rawSquadId)) {
+    return DELETED_SQUADS_ROW_ID;
   }
-  return Array.from(map.values()).toSorted(
-    (a, b) => tokenBreakdownTotal(b) - tokenBreakdownTotal(a),
-  );
+  return rawSquadId;
 }
 
-// Share of the window total, as a whole-number-or-one-decimal percent string.
-export function formatShare(part: number, total: number): string {
-  if (total <= 0) return "—";
-  const pct = (part / total) * 100;
-  return `${pct >= 10 ? pct.toFixed(0) : pct.toFixed(1)}%`;
+/**
+ * Aggregate per-(squad, agent, model) usage and per-(squad, agent) runtime
+ * rows into squad-overall rows, each carrying its per-member breakdown so the
+ * Leaderboard can expand any squad inline without an extra fetch.
+ *
+ * Non-squad-triggered runs (`squad_id === ""`) are left out, so the rows sum
+ * to squad-attributed usage rather than to the workspace KPIs.
+ */
+export function aggregateSquadDashboardRows(
+  usageRows: DashboardUsageBySquad[],
+  runTimeRows: DashboardSquadRunTime[],
+  knownAgentIds: ReadonlySet<string> | null,
+  knownSquadIds: ReadonlySet<string> | null,
+): SquadDashboardRow[] {
+  const usageBySquad = new Map<string, DashboardUsageByAgent[]>();
+  for (const r of usageRows) {
+    const key = normalizeSquadBucketId(r.squad_id, knownSquadIds);
+    if (key === null) continue;
+    const list = usageBySquad.get(key) ?? [];
+    list.push(r);
+    usageBySquad.set(key, list);
+  }
+
+  const runTimeBySquad = new Map<string, Map<string, DashboardAgentRunTime>>();
+  for (const r of runTimeRows) {
+    const key = normalizeSquadBucketId(r.squad_id, knownSquadIds);
+    if (key === null) continue;
+    let agentMap = runTimeBySquad.get(key);
+    if (!agentMap) {
+      agentMap = new Map();
+      runTimeBySquad.set(key, agentMap);
+    }
+    const existing = agentMap.get(r.agent_id);
+    if (existing) {
+      existing.total_seconds += r.total_seconds;
+      existing.task_count += r.task_count;
+      existing.failed_count += r.failed_count;
+      existing.cancelled_count += r.cancelled_count;
+      if (existing.metered_task_count !== undefined || r.metered_task_count !== undefined) {
+        existing.metered_task_count =
+          (existing.metered_task_count ?? 0) + (r.metered_task_count ?? 0);
+      }
+    } else {
+      agentMap.set(r.agent_id, {
+        agent_id: r.agent_id,
+        total_seconds: r.total_seconds,
+        task_count: r.task_count,
+        metered_task_count: r.metered_task_count,
+        failed_count: r.failed_count,
+        cancelled_count: r.cancelled_count,
+      });
+    }
+  }
+
+  const allSquadKeys = new Set<string>([
+    ...usageBySquad.keys(),
+    ...runTimeBySquad.keys(),
+  ]);
+
+  const rows: SquadDashboardRow[] = [];
+  for (const squadId of allSquadKeys) {
+    const tokenRows = aggregateAgentTokens(usageBySquad.get(squadId) ?? []);
+    const rtRows = Array.from(runTimeBySquad.get(squadId)?.values() ?? []);
+    const mergedMembers = mergeAgentDashboardRows(tokenRows, rtRows);
+    const members = bucketUnknownAgentRows(mergedMembers, knownAgentIds);
+
+    let tokens = 0;
+    let cost = 0;
+    let seconds = 0;
+    let taskCount = 0;
+    let unreportedTaskCount = 0;
+    let hasReportedUsage = false;
+    let hasUsageTotals = false;
+    for (const m of members) {
+      tokens += m.tokens;
+      cost += m.cost;
+      seconds += m.seconds;
+      taskCount += m.taskCount;
+      unreportedTaskCount += m.unreportedTaskCount;
+      hasReportedUsage ||= m.hasReportedUsage;
+      hasUsageTotals ||= m.hasUsageTotals;
+    }
+
+    rows.push({
+      squadId,
+      tokens,
+      cost,
+      seconds,
+      taskCount,
+      unreportedTaskCount,
+      hasReportedUsage,
+      hasUsageTotals,
+      members,
+    });
+  }
+
+  return rows.toSorted((a, b) => {
+    if (b.cost !== a.cost) return b.cost - a.cost;
+    return b.seconds - a.seconds;
+  });
+}
+
+export interface SquadFailureRow {
+  squadId: string;
+  failed: number;
+  total: number;
+  rate: number;
+  classes: FailureClassCounts;
+}
+
+export function aggregateSquadFailures(
+  rows: DashboardFailureBySquad[],
+  knownSquadIds: ReadonlySet<string> | null,
+): SquadFailureRow[] {
+  const map = new Map<
+    string,
+    { failed: number; total: number; classes: FailureClassCounts }
+  >();
+  for (const r of rows) {
+    const key = normalizeSquadBucketId(r.squad_id, knownSquadIds);
+    if (key === null) continue;
+    let entry = map.get(key);
+    if (!entry) {
+      entry = { failed: 0, total: 0, classes: emptyClassCounts() };
+      map.set(key, entry);
+    }
+    entry.total += r.task_count;
+    if (r.failure_reason === "") continue;
+    entry.failed += r.task_count;
+    entry.classes[failureClassOf(r.failure_reason)] += r.task_count;
+  }
+  return Array.from(map.entries())
+    .filter(([, v]) => v.failed > 0)
+    .map(([squadId, v]) => ({
+      squadId,
+      failed: v.failed,
+      total: v.total,
+      rate: v.total > 0 ? v.failed / v.total : 0,
+      classes: v.classes,
+    }))
+    .toSorted((a, b) => b.failed - a.failed || b.rate - a.rate);
+}
+
+export function sortSquadFailures(
+  rows: SquadFailureRow[],
+  sortBy: OffenderSort,
+): SquadFailureRow[] {
+  if (sortBy === "failed") {
+    return rows.toSorted((a, b) => b.failed - a.failed || b.rate - a.rate);
+  }
+  const sample = (r: SquadFailureRow) => (r.total >= MIN_RATE_SAMPLE ? 0 : 1);
+  return rows.toSorted(
+    (a, b) => sample(a) - sample(b) || b.rate - a.rate || b.failed - a.failed,
+  );
 }

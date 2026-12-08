@@ -3,7 +3,6 @@ package migrations
 import (
 	"fmt"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -14,7 +13,7 @@ func TestMigrationNumericPrefixesAreUnique(t *testing.T) {
 	files := migrationFilesForLint(t, "*.up.sql")
 
 	// Migrations through 128 contain historical duplicate numeric prefixes.
-	// The deployed fork and v0.6.3 independently allocated 573–582. Preserve
+	// The deployed fork and v0.6.3 independently allocated 573–585. Preserve
 	// their full migration names to avoid replaying deployed DDL (see FORK.md).
 	// Only these exact historical pairs may share a number; future additions
 	// must retain unique numeric prefixes.
@@ -29,6 +28,9 @@ func TestMigrationNumericPrefixesAreUnique(t *testing.T) {
 		"579_task_status_notification_compose_task_idx": "579_wakeup_skip_handed_to_agent",
 		"581_issue_workflow_is_default":                 "581_task_status_notification_session_idx",
 		"582_issue_workflow_default_index":              "582_task_status_notification_message_idx",
+		"583_runtime_profile_add_muse":                  "583_task_status_notification_result_status",
+		"584_quick_action_optional_target":              "584_task_context_usage",
+		"585_agent_fresh_session":                       "585_issue_workflow_owner",
 	}
 	stemByNumber := make(map[int]string)
 	for _, file := range files {
@@ -95,11 +97,13 @@ func migrationFilesForLint(t *testing.T, pattern string) []string {
 func realMigrationsDir(t *testing.T) string {
 	t.Helper()
 
-	_, self, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("resolve migration lint test path")
+	// Relative to the package directory go test runs in; runtime.Caller
+	// would return a module path under -trimpath.
+	dir, err := filepath.Abs(filepath.Join("..", "..", "migrations"))
+	if err != nil {
+		t.Fatalf("resolve migrations dir: %v", err)
 	}
-	return filepath.Clean(filepath.Join(filepath.Dir(self), "..", "..", "migrations"))
+	return dir
 }
 
 func splitMigrationFilename(name string) (stem, direction string, ok bool) {

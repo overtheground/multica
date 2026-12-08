@@ -636,7 +636,7 @@ func (n *TaskStatusNotifier) processEvent(ctx context.Context, ev db.TaskStatusN
 		if err != nil {
 			return "", fmt.Errorf("load run comment: %w", err)
 		}
-		facts.comment = neutralizeQuoteTags(truncateRunes(redact.Text(comment.Content), taskStatusNotificationCommentLimit))
+		facts.comment = neutralizeQuoteTags(truncateNotificationRunes(redact.Text(comment.Content), taskStatusNotificationCommentLimit))
 		facts.runStatus = ev.TaskStatus.String
 		if agent, err := q.GetAgent(ctx, ev.ActorID); err == nil {
 			facts.actor = "agent " + agent.Name
@@ -844,7 +844,7 @@ func neutralizeQuoteTags(s string) string {
 	return quoteTagPattern.ReplaceAllString(s, "[issue_comment]")
 }
 
-func truncateRunes(s string, limit int) string {
+func truncateNotificationRunes(s string, limit int) string {
 	s = strings.TrimSpace(s)
 	if utf8.RuneCountInString(s) <= limit {
 		return s
