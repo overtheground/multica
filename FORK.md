@@ -81,8 +81,8 @@ longer carries its own status message. No schema change was involved.
    git merge upstream/main
    ```
 
-2. Migrations: this fork's files 573–582 are applied on the production
-   database, and 583 is once this build is deployed. Never rename, renumber, delete or edit them, and never reuse
+2. Migrations: this fork's files 573–585 are applied on the production
+   database or will be once this build is deployed. Never rename, renumber, delete or edit them, and never reuse
    their names or numbers: `schema_migrations` records the full file name, so
    a renamed file runs again and a deleted one leaves an orphan row. Fix
    schema by adding a new migration after the last one. If upstream adds
