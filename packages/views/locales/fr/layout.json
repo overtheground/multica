@@ -83,7 +83,8 @@
     "go_forward": "Suivant",
     "hold_for_history": "Maintenir pour l'historique",
     "back_history": "Historique précédent",
-    "forward_history": "Historique suivant"
+    "forward_history": "Historique suivant",
+    "reload": "Recharger la page"
   },
   "sidebar": {
     "unpin_tooltip": "Détacher",

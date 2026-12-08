@@ -631,7 +631,10 @@
       "save_failed_toast": "No se ha podido guardar la config de MCP",
       "redacted_title": "Configurado: oculto a tu vista",
       "redacted_hint": "Solo el propietario del agente o un administrador del espacio de trabajo pueden leer esta configuración.",
-      "dialog_json_help": "Edita la configuración completa del servidor como JSON."
+      "dialog_json_help": "Edita la configuración completa del servidor como JSON.",
+      "dialog_show_configuration": "Mostrar configuración",
+      "dialog_hide_configuration": "Ocultar configuración",
+      "dialog_configuration_hidden": "Configuración oculta"
     },
     "runtime_config": {
       "mode_label": "Modo de enrutado",

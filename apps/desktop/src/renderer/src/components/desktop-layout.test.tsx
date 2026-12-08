@@ -164,7 +164,7 @@ describe("DesktopShell sidebar trigger", () => {
     // The toolbar floats over the 56px rail; the tabs start past the rest
     // of it whether or not the panel inside the card is open.
     const mainTopBar = container.querySelector('[data-slot="main-top-bar"]');
-    expect(mainTopBar).toHaveStyle({ paddingLeft: "144px" });
+    expect(mainTopBar).toHaveStyle({ paddingLeft: "180px" });
 
     fireEvent.click(
       container.querySelector('[data-sidebar="trigger"]')!,
@@ -173,7 +173,7 @@ describe("DesktopShell sidebar trigger", () => {
       "data-sidebar-state",
       "collapsed",
     );
-    expect(mainTopBar).toHaveStyle({ paddingLeft: "144px" });
+    expect(mainTopBar).toHaveStyle({ paddingLeft: "180px" });
     expect(queryByRole("status", { name: /loading workspace/i })).toBeNull();
   });
 
@@ -191,20 +191,20 @@ describe("DesktopShell sidebar trigger", () => {
       "data-sidebar-state",
       "expanded",
     );
-    expect(mainTopBar).toHaveStyle({ paddingLeft: "200px" });
+    expect(mainTopBar).toHaveStyle({ paddingLeft: "236px" });
 
     fireEvent.click(getByRole("button", { name: "Collapse sidebar" }));
     expect(getByTestId("page-content")).toHaveAttribute(
       "data-sidebar-state",
       "collapsed",
     );
-    expect(mainTopBar).toHaveStyle({ paddingLeft: "200px" });
+    expect(mainTopBar).toHaveStyle({ paddingLeft: "236px" });
 
     fireEvent.click(getByRole("button", { name: "Expand sidebar" }));
     expect(getByTestId("page-content")).toHaveAttribute(
       "data-sidebar-state",
       "expanded",
     );
-    expect(mainTopBar).toHaveStyle({ paddingLeft: "200px" });
+    expect(mainTopBar).toHaveStyle({ paddingLeft: "236px" });
   });
 });

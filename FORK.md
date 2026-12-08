@@ -134,7 +134,7 @@ longer carries its own status message. No schema change was involved.
 ## Local desktop refresh and MCP guard
 
 - Includes MUL-27 (`36400b5e8`): reject workspace MCP replacements without a command or URL, preserving existing connections.
-- Desktop toolbar adds Reload page immediately after the sidebar toggle. It reloads the renderer and clears its in-memory query cache; server-side agent runs continue. Unsaved form edits may be lost, as with a browser reload.
+- Desktop toolbar adds Reload page immediately after the sidebar toggle (`window-toolbar.tsx`, label `layout.window.reload`). It reloads the renderer and clears its in-memory query cache; server-side agent runs continue. Unsaved form edits may be lost, as with a browser reload. The toolbar clearance is 236px (was 200px) to fit the fourth button; `desktop-layout` tests follow it.
 - Based on `5e744988`, retaining notification migrations 573–583 unchanged.
 
 ## v0.6.3 migration identity
@@ -178,6 +178,17 @@ fetches it on demand with zero query-cache retention and opens in JSON mode.
 Closing the editor clears its selection. A failed read never opens a blank
 replacement. Existing bindings and arbitrary configuration fields are preserved.
 
+Agent-secret encryption (upstream migration 759, `server/internal/agentsecret`)
+is supported in both modes. With encryption on, a library entry lives in
+`workspace_mcp_server.config_sealed` and `config` is NULL; the endpoint opens it
+with `workspaceMcpServerRowConfig`, and create/update store through
+`sealWorkspaceMcpServerConfig`, the same path as upstream's own writes. With it
+off (the production setting) the plain `config` column is read and written. A row
+written before encryption was enabled still reads as stored. The route also sits
+behind `RequireHumanActor`, as the write routes do. Tests:
+`TestGetWorkspaceMcpServerConfig_BothSecretModes`,
+`TestGetWorkspaceMcpServerConfig_AdminOnly`.
+
 ## Concealed MCP configuration
 
 Saved configuration fields and JSON are not rendered until the user presses
@@ -185,6 +196,47 @@ the eye button. Opening a dialog or changing editor tabs conceals them again.
 Hiding the configuration keeps the draft intact; parser errors never echo
 fragments of JSON. This protects incidental screenshots/accessibility reads,
 while the explicit admin configuration API retains its existing authorization.
+
+## Usage dashboard on top of the upstream one (MUL-120, MUL-189, MUL-197)
+
+The fork's blocks sit on upstream's v0.14.2 page (tabs, squad filter, plan
+history limit) and use its query layer (`dashboardOptions`: history-limit keys,
+`squad_id`). Upstream shows no per-model, per-task or context breakdown, so
+nothing of ours was dropped for duplicating it.
+
+| What | Where |
+| --- | --- |
+| "1d" is the rolling last 24 hours, drawn per hour (`hours=24`); presets read 24H / 7D / 30D ... | `setDashboardWindow` in `packages/core/api/client.ts`, `dashboard-shared.tsx`, `use-range-label.ts`, `bucketKey` in `utils.ts` |
+| Any number of days (field in the period menu, up to the longest offered range and the plan limit) | `TimeRangeFilter`, `parseCustomDays`, `effectiveRange` (`history-range.ts`) |
+| Models card, Top tasks card, token Share column in the leaderboard | `token-breakdown-card.tsx`, `aggregateModelTokens` / `formatShare` in `utils.ts`, `leaderboard.tsx` |
+| Peak and average context per agent, per-day peak | `context-card.tsx`, `context-utils.ts` |
+| Queries | `dashboardUsageByIssueOptions`, `dashboardContextOptions` in `packages/core/dashboard/queries.ts` |
+
+The by-issue and context endpoints have no squad scope. With a squad selected,
+the Top tasks and Context cards are hidden (Models stays: it is derived from the
+squad-scoped daily series), so a squad view never shows workspace-wide figures.
+The custom-days field and `hours` window respect upstream's plan history limit.
+
+## Agent runs and the minimum role (v0.14)
+
+A task token authenticates as the runtime owner, but its workspace role is the
+lowest among the runtime owner, the agent's owner, the person who triggered the
+run and the member accountable for it; a run nobody triggered is capped at
+member (`server/internal/middleware/task_run.go`). What that means for our own
+surface:
+
+- `multica agent update --fresh-session-per-run / --context-cap-tokens` from an
+  agent run uses the ordinary manage-agent check. It now passes only when the
+  capped role is owner/admin, or the run acts as the target agent's owner alone.
+  A run triggered by a plain member, or by nobody (autopilot, webhook, system),
+  gets 403. Test: `TestAgentRunMinimumRole_ManagesAgentSessionSettings`.
+- `multica user task-notifications` and `/api/task-status-notifications` refuse
+  agent runs by design (`requireMemberActor`); the minimum role changes nothing.
+- `GET .../mcp-servers/{id}/config` and `mcp_config` in agent reads were never
+  available to agent actors.
+- The dashboard, context and chat-context endpoints and `multica chat
+  history/thread` need workspace membership only (the last is bound to the run's
+  own chat session), so they work for any capped role except guest.
 
 ## Changes: context size of agents and chats (MUL-197)
 

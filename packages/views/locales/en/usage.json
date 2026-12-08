@@ -12,7 +12,12 @@
     "attribution_label": "Attribution",
     "all_attribution": "All attribution",
     "standalone_only": "Standalone agents only",
-    "squads_group": "Squads"
+    "squads_group": "Squads",
+    "range_days": "{{n}}D",
+    "range_hours": "{{n}}H",
+    "custom_period": "Custom period",
+    "custom_days_placeholder": "Number of days (1–{{max}})",
+    "custom_apply": "Apply"
   },
   "history_limit": {
     "note": "Your plan covers the last {{days}} days. Upgrade to see earlier data. Nothing is deleted.",
@@ -25,12 +30,12 @@
     }
   },
   "kpi": {
-    "cost_label": "Cost · {{days}}D",
-    "tokens_label": "Tokens · {{days}}D",
+    "cost_label": "Cost · {{range}}",
+    "tokens_label": "Tokens · {{range}}",
     "tokens_hint": "Input {{input}} · Output {{output}}",
-    "run_time_label": "Run time · {{days}}D",
+    "run_time_label": "Run time · {{range}}",
     "run_time_hint": "Across {{tasks}} runs",
-    "tasks_label": "Runs · {{days}}D",
+    "tasks_label": "Runs · {{range}}",
     "tasks_hint": "{{failed}} failed",
     "cost_squad_hint": "{{name}} overall (incl. delegated members)",
     "cost_squad_share_hint": "Squad-triggered {{cost}} ({{pct}}%)"
@@ -62,10 +67,10 @@
     "partial_label": "{{range}} (partial · {{covered}} / 7 days)"
   },
   "errors": {
-    "kpi_failed_label": "Failed runs · {{days}}D",
+    "kpi_failed_label": "Failed runs · {{range}}",
     "kpi_failed_hint": "Of {{total}} runs",
-    "kpi_rate_label": "Failure rate · {{days}}D",
-    "kpi_agents_label": "Agents affected · {{days}}D",
+    "kpi_rate_label": "Failure rate · {{range}}",
+    "kpi_agents_label": "Agents affected · {{range}}",
     "kpi_agents_hint": "Most: {{name}} ({{count}} failed)",
     "tooltip_rate": "Failure rate",
     "class": {
@@ -135,5 +140,30 @@
   },
   "duration": {
     "less_than_minute": "<1m"
+  },
+  "breakdown": {
+    "models_title": "Models",
+    "tasks_title": "Top tasks",
+    "header_model": "Model",
+    "header_task": "Task",
+    "input": "Input",
+    "output": "Output",
+    "cache_read": "Cache read",
+    "cache_write": "Cache write",
+    "total": "Total",
+    "share": "Share",
+    "no_data": "No usage in this window."
+  },
+  "context": {
+    "title": "Agent context size",
+    "threshold": "Highlight above (k tokens)",
+    "no_data": "No context data in this window yet.",
+    "chart_label": "Peak context per day",
+    "agent": "Agent",
+    "peak": "Peak",
+    "average": "Average",
+    "calls": "Model calls",
+    "runs": "Runs",
+    "other_agents": "Other agents"
   }
 }

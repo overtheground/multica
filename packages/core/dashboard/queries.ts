@@ -20,6 +20,9 @@ type DashboardKeyPart =
   | "daily"
   | "by-agent"
   | "by-squad"
+  | "by-issue"
+  | "context-by-agent"
+  | "context-daily"
   | "agent-runtime"
   | "squad-runtime"
   | "runtime-daily"
@@ -58,6 +61,30 @@ export const dashboardKeys = {
     historyLimit?: DashboardHistoryLimitParam,
     squadId: string | null = null,
   ) => dashboardKey(wsId, "by-agent", days, projectId, tz, historyLimit, squadId),
+  byIssue: (
+    wsId: string,
+    days: number,
+    projectId: string | null,
+    tz: string,
+    historyLimit?: DashboardHistoryLimitParam,
+    squadId: string | null = null,
+  ) => dashboardKey(wsId, "by-issue", days, projectId, tz, historyLimit, squadId),
+  contextByAgent: (
+    wsId: string,
+    days: number,
+    projectId: string | null,
+    tz: string,
+    historyLimit?: DashboardHistoryLimitParam,
+    squadId: string | null = null,
+  ) => dashboardKey(wsId, "context-by-agent", days, projectId, tz, historyLimit, squadId),
+  contextDaily: (
+    wsId: string,
+    days: number,
+    projectId: string | null,
+    tz: string,
+    historyLimit?: DashboardHistoryLimitParam,
+    squadId: string | null = null,
+  ) => dashboardKey(wsId, "context-daily", days, projectId, tz, historyLimit, squadId),
   bySquad: (
     wsId: string,
     days: number,
@@ -233,6 +260,47 @@ export function dashboardUsageByAgentOptions(
   return dashboardOptions(
     "by-agent",
     (params) => api.getDashboardUsageByAgent(params),
+    wsId,
+    days,
+    projectId,
+    tz,
+    historyLimit,
+    squadId,
+  );
+}
+
+export function dashboardUsageByIssueOptions(
+  wsId: string,
+  days: number,
+  projectId: string | null,
+  tz: string,
+  historyLimit: DashboardHistoryLimitParam,
+  squadId: string | null = null,
+) {
+  return dashboardOptions(
+    "by-issue",
+    (params) => api.getDashboardUsageByIssue(params),
+    wsId,
+    days,
+    projectId,
+    tz,
+    historyLimit,
+    squadId,
+  );
+}
+
+export function dashboardContextOptions(
+  kind: "by-agent" | "daily",
+  wsId: string,
+  days: number,
+  projectId: string | null,
+  tz: string,
+  historyLimit: DashboardHistoryLimitParam,
+  squadId: string | null = null,
+) {
+  return dashboardOptions(
+    kind === "daily" ? "context-daily" : "context-by-agent",
+    (params) => api.getDashboardContext(kind, params),
     wsId,
     days,
     projectId,

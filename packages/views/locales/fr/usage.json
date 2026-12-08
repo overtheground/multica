@@ -12,7 +12,12 @@
     "attribution_label": "Attribution",
     "all_attribution": "Toute attribution",
     "standalone_only": "Agents autonomes uniquement",
-    "squads_group": "Squads"
+    "squads_group": "Squads",
+    "range_days": "{{n}} j",
+    "range_hours": "{{n}} h",
+    "custom_period": "Période personnalisée",
+    "custom_days_placeholder": "Nombre de jours (1–{{max}})",
+    "custom_apply": "Appliquer"
   },
   "history_limit": {
     "note": "Votre forfait couvre les {{days}} derniers jours. Passez à un forfait supérieur pour voir les données plus anciennes. Rien n'est supprimé.",
@@ -25,12 +30,12 @@
     }
   },
   "kpi": {
-    "cost_label": "Coût · {{days}} j",
-    "tokens_label": "Tokens · {{days}} j",
+    "cost_label": "Coût · {{range}}",
+    "tokens_label": "Tokens · {{range}}",
     "tokens_hint": "Entrée {{input}} · Sortie {{output}}",
-    "run_time_label": "Temps d'exécution · {{days}} j",
+    "run_time_label": "Temps d'exécution · {{range}}",
     "run_time_hint": "Sur {{tasks}} exécutions",
-    "tasks_label": "Exécutions · {{days}} j",
+    "tasks_label": "Exécutions · {{range}}",
     "tasks_hint": "{{failed}} en échec",
     "cost_squad_hint": "{{name}} au global (membres délégués inclus)",
     "cost_squad_share_hint": "Déclenché par Squad {{cost}} ({{pct}}%)"
@@ -62,10 +67,10 @@
     "partial_label": "{{range}} (partiel · {{covered}} / 7 jours)"
   },
   "errors": {
-    "kpi_failed_label": "Exécutions en échec · {{days}} j",
+    "kpi_failed_label": "Exécutions en échec · {{range}}",
     "kpi_failed_hint": "Sur {{total}} exécutions",
-    "kpi_rate_label": "Taux d'échec · {{days}} j",
-    "kpi_agents_label": "Agents touchés · {{days}} j",
+    "kpi_rate_label": "Taux d'échec · {{range}}",
+    "kpi_agents_label": "Agents touchés · {{range}}",
     "kpi_agents_hint": "Le plus élevé : {{name}} ({{count}} en échec)",
     "tooltip_rate": "Taux d'échec",
     "class": {
@@ -135,5 +140,30 @@
   },
   "duration": {
     "less_than_minute": "<1 min"
+  },
+  "breakdown": {
+    "models_title": "Modèles",
+    "tasks_title": "Tâches principales",
+    "header_model": "Modèle",
+    "header_task": "Tâche",
+    "input": "Entrée",
+    "output": "Sortie",
+    "cache_read": "Lecture cache",
+    "cache_write": "Écriture cache",
+    "total": "Total",
+    "share": "Part",
+    "no_data": "Aucune utilisation sur cette période."
+  },
+  "context": {
+    "title": "Taille du contexte des agents",
+    "threshold": "Surligner au-dessus de (k tokens)",
+    "no_data": "Pas encore de données de contexte sur cette période.",
+    "chart_label": "Contexte maximal par jour",
+    "agent": "Agent",
+    "peak": "Max",
+    "average": "Moyenne",
+    "calls": "Appels modèle",
+    "runs": "Exécutions",
+    "other_agents": "Autres agents"
   }
 }

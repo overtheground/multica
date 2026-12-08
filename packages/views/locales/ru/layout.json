@@ -53,7 +53,8 @@
     "go_forward": "Вперёд",
     "hold_for_history": "Удерживайте для просмотра истории",
     "back_history": "История переходов назад",
-    "forward_history": "История переходов вперёд"
+    "forward_history": "История переходов вперёд",
+    "reload": "Перезагрузить страницу"
   },
   "sidebar": {
     "unpin_tooltip": "Открепить",

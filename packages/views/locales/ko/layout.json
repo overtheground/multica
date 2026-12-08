@@ -82,7 +82,8 @@
     "go_forward": "앞으로",
     "hold_for_history": "길게 눌러 기록 보기",
     "back_history": "뒤로 기록",
-    "forward_history": "앞으로 기록"
+    "forward_history": "앞으로 기록",
+    "reload": "페이지 새로고침"
   },
   "sidebar": {
     "unpin_tooltip": "고정 해제",

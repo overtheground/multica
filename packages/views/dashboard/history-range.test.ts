@@ -35,6 +35,17 @@ describe("effectiveRange", () => {
   });
 });
 
+describe("effectiveRange with a custom number of days", () => {
+  it("keeps a free-form pick and clamps it to the offered ranges and the plan", () => {
+    expect(effectiveRange(3, null)).toBe(3);
+    expect(effectiveRange(45, null)).toBe(45);
+    expect(effectiveRange(300, null)).toBe(300);
+    expect(effectiveRange(300, null, dashboardTimeRanges(false))).toBe(180);
+    expect(effectiveRange(45, 30)).toBe(30);
+    expect(effectiveRange(0, null)).toBe(1);
+  });
+});
+
 describe("planForRange", () => {
   it("names the cheapest paid plan whose history covers the range", () => {
     const standard = limits(30, 90, 365);

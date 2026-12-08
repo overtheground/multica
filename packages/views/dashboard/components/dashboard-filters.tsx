@@ -1,7 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import { Bot, CalendarDays, ChevronDown, FolderKanban, Lock, Users } from "@multica/ui/icons";
 import { Button } from "@multica/ui/components/ui/button";
+import { Input } from "@multica/ui/components/ui/input";
 import { ActorAvatar as ActorAvatarBase } from "@multica/ui/components/common/actor-avatar";
 import { resolvePublicFileUrl } from "@multica/core/workspace/avatar-url";
 import {
@@ -21,10 +23,13 @@ import {
   ALL_SQUADS,
   STANDALONE_SQUAD,
   TIME_RANGES,
+  maxRangeDays,
+  parseCustomDays,
   type TimeRange,
   type TimeRangeOption,
 } from "./dashboard-shared";
 import { isRangeAllowed, type UpgradePlan } from "../history-range";
+import { useRangeLabel } from "./use-range-label";
 
 type DashboardProject = { id: string; title: string; icon: string | null };
 type DashboardSquad = { id: string; name: string; avatar_url: string | null; archived_at?: string | null };
@@ -62,11 +67,23 @@ export function TimeRangeFilter({
   ranges?: readonly TimeRangeOption[];
 }) {
   const { t } = useT("usage");
-  const current = ranges.find((r) => r.days === days) ?? TIME_RANGES[2];
+  const label = useRangeLabel();
+  const [custom, setCustom] = useState("");
+  const [open, setOpen] = useState(false);
   const hasLocked = ranges.some((r) => !isRangeAllowed(r.days, maxDays));
+  // The custom field stops at the longest offered range and at the plan.
+  const customMax = Math.min(maxRangeDays(ranges), maxDays ?? Infinity);
+  const customDays = parseCustomDays(custom, customMax);
+
+  const applyCustom = () => {
+    if (customDays === null) return;
+    onChange(customDays);
+    setCustom("");
+    setOpen(false);
+  };
 
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger
         render={
           <Button
@@ -76,7 +93,7 @@ export function TimeRangeFilter({
             className="h-7 gap-1.5 px-2 text-body"
           >
             <CalendarDays className="size-3.5 text-muted-foreground" />
-            <span className="tabular-nums">{current.label}</span>
+            <span className="tabular-nums">{label(days)}</span>
             <ChevronDown className="size-3 text-muted-foreground" />
           </Button>
         }
@@ -85,7 +102,7 @@ export function TimeRangeFilter({
         <DropdownMenuRadioGroup
           value={String(days)}
           onValueChange={(value) => {
-            const next = Number(value) as TimeRange;
+            const next = Number(value);
             if (isRangeAllowed(next, maxDays)) onChange(next);
           }}
         >
@@ -99,7 +116,7 @@ export function TimeRangeFilter({
                 disabled={!allowed}
                 className="tabular-nums"
               >
-                <span className="flex-1">{range.label}</span>
+                <span className="flex-1">{label(range.days)}</span>
                 {allowed ? null : (
                   <span className="ml-3 flex shrink-0 items-center gap-1 text-caption text-muted-foreground">
                     <Lock className="size-3" aria-hidden="true" />
@@ -114,6 +131,34 @@ export function TimeRangeFilter({
             );
           })}
         </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <form
+          className="flex items-center gap-1.5 p-1.5"
+          onSubmit={(e) => {
+            e.preventDefault();
+            applyCustom();
+          }}
+        >
+          <Input
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={customMax}
+            value={custom}
+            onChange={(e) => setCustom(e.target.value)}
+            // The menu's typeahead and arrow-key navigation would otherwise
+            // swallow digits and the caret keys typed into the field.
+            onKeyDown={(e) => {
+              if (e.key !== "Escape") e.stopPropagation();
+            }}
+            placeholder={t(($) => $.filter.custom_days_placeholder, { max: customMax })}
+            aria-label={t(($) => $.filter.custom_period)}
+            className="h-7 w-44 text-caption tabular-nums"
+          />
+          <Button type="submit" size="sm" variant="outline" disabled={customDays === null}>
+            {t(($) => $.filter.custom_apply)}
+          </Button>
+        </form>
         {hasLocked && maxDays !== null ? (
           <>
             <DropdownMenuSeparator />

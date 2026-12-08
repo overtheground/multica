@@ -12,7 +12,12 @@
     "attribution_label": "歸屬",
     "all_attribution": "全部歸屬",
     "standalone_only": "僅獨立智能體",
-    "squads_group": "Squad"
+    "squads_group": "Squad",
+    "range_days": "{{n}}天",
+    "range_hours": "{{n}}小時",
+    "custom_period": "自訂時間範圍",
+    "custom_days_placeholder": "天數（1–{{max}}）",
+    "custom_apply": "套用"
   },
   "history_limit": {
     "note": "目前方案可以查看最近 {{days}} 天。升級後可以查看更早的資料，資料一直保留。",
@@ -25,12 +30,12 @@
     }
   },
   "kpi": {
-    "cost_label": "費用 · {{days}}天",
-    "tokens_label": "Token · {{days}}天",
+    "cost_label": "費用 · {{range}}",
+    "tokens_label": "Token · {{range}}",
     "tokens_hint": "輸入 {{input}} · 輸出 {{output}}",
-    "run_time_label": "耗時 · {{days}}天",
+    "run_time_label": "耗時 · {{range}}",
     "run_time_hint": "共 {{tasks}} 次執行",
-    "tasks_label": "執行數 · {{days}}天",
+    "tasks_label": "執行數 · {{range}}",
     "tasks_hint": "失敗 {{failed}} 個",
     "cost_squad_hint": "{{name}} 整體（含委派成員）",
     "cost_squad_share_hint": "其中 Squad 觸發 {{cost}}（{{pct}}%）"
@@ -62,10 +67,10 @@
     "partial_label": "{{range}}（未滿 · 已過 {{covered}} / 7 天）"
   },
   "errors": {
-    "kpi_failed_label": "失敗執行 · {{days}}天",
+    "kpi_failed_label": "失敗執行 · {{range}}",
     "kpi_failed_hint": "共 {{total}} 次執行",
-    "kpi_rate_label": "失敗率 · {{days}}天",
-    "kpi_agents_label": "受影響 AI 代理 · {{days}}天",
+    "kpi_rate_label": "失敗率 · {{range}}",
+    "kpi_agents_label": "受影響 AI 代理 · {{range}}",
     "kpi_agents_hint": "最多：{{name}}（{{count}} 次失敗）",
     "tooltip_rate": "失敗率",
     "class": {
@@ -133,5 +138,30 @@
   },
   "duration": {
     "less_than_minute": "<1分鐘"
+  },
+  "breakdown": {
+    "models_title": "模型",
+    "tasks_title": "熱門任務",
+    "header_model": "模型",
+    "header_task": "任務",
+    "input": "輸入",
+    "output": "輸出",
+    "cache_read": "快取讀取",
+    "cache_write": "快取寫入",
+    "total": "總計",
+    "share": "占比",
+    "no_data": "此時間段內沒有用量。"
+  },
+  "context": {
+    "title": "智能體上下文大小",
+    "threshold": "高亮閾值 (k token)",
+    "no_data": "此時間段暫無上下文資料。",
+    "chart_label": "每日峰值上下文",
+    "agent": "智能體",
+    "peak": "峰值",
+    "average": "平均",
+    "calls": "模型呼叫",
+    "runs": "執行數",
+    "other_agents": "其他智能體"
   }
 }

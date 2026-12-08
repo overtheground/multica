@@ -12,7 +12,12 @@
     "attribution_label": "Принадлежность",
     "all_attribution": "Все источники",
     "standalone_only": "Только отдельные агенты",
-    "squads_group": "Squad"
+    "squads_group": "Squad",
+    "range_days": "{{n}} дн.",
+    "range_hours": "{{n}} ч",
+    "custom_period": "Свой период",
+    "custom_days_placeholder": "Число дней (1–{{max}})",
+    "custom_apply": "Применить"
   },
   "history_limit": {
     "note": "Ваш тариф охватывает последние {{days}} дн. Перейдите на другой тариф, чтобы увидеть более ранние данные. Данные не удаляются.",
@@ -25,12 +30,12 @@
     }
   },
   "kpi": {
-    "cost_label": "Стоимость · {{days}} дн.",
-    "tokens_label": "Токены · {{days}} дн.",
+    "cost_label": "Стоимость · {{range}}",
+    "tokens_label": "Токены · {{range}}",
     "tokens_hint": "Вход {{input}} · Выход {{output}}",
-    "run_time_label": "Время выполнения · {{days}} дн.",
+    "run_time_label": "Время выполнения · {{range}}",
     "run_time_hint": "Всего запусков: {{tasks}}",
-    "tasks_label": "Запуски · {{days}} дн.",
+    "tasks_label": "Запуски · {{range}}",
     "tasks_hint": "{{failed}} с ошибкой",
     "cost_squad_hint": "{{name}} целиком (включая делегированных участников)",
     "cost_squad_share_hint": "Через Squad {{cost}} ({{pct}}%)"
@@ -62,10 +67,10 @@
     "partial_label": "{{range}} (неполная · {{covered}} из 7 дней)"
   },
   "errors": {
-    "kpi_failed_label": "Запуски с ошибкой · {{days}} дн.",
+    "kpi_failed_label": "Запуски с ошибкой · {{range}}",
     "kpi_failed_hint": "Из {{total}} запусков",
-    "kpi_rate_label": "Доля ошибок · {{days}} дн.",
-    "kpi_agents_label": "Затронуто агентов · {{days}} дн.",
+    "kpi_rate_label": "Доля ошибок · {{range}}",
+    "kpi_agents_label": "Затронуто агентов · {{range}}",
     "kpi_agents_hint": "Больше всего: {{name}} (ошибок: {{count}})",
     "tooltip_rate": "Доля ошибок",
     "class": {
@@ -139,5 +144,30 @@
   },
   "duration": {
     "less_than_minute": "<1 мин"
+  },
+  "breakdown": {
+    "models_title": "Модели",
+    "tasks_title": "Топ задач",
+    "header_model": "Модель",
+    "header_task": "Задача",
+    "input": "Вход",
+    "output": "Выход",
+    "cache_read": "Чтение кеша",
+    "cache_write": "Запись кеша",
+    "total": "Всего",
+    "share": "Доля",
+    "no_data": "За этот период нет использования."
+  },
+  "context": {
+    "title": "Размер контекста агентов",
+    "threshold": "Подсвечивать выше (тыс. токенов)",
+    "no_data": "За этот период данных о контексте пока нет.",
+    "chart_label": "Пиковый контекст по дням",
+    "agent": "Агент",
+    "peak": "Пик",
+    "average": "Среднее",
+    "calls": "Вызовы модели",
+    "runs": "Запуски",
+    "other_agents": "Другие агенты"
   }
 }

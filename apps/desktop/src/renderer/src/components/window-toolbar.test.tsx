@@ -99,9 +99,9 @@ describe("WindowToolbar history controls", () => {
     render(<WindowToolbar />, { wrapper: I18nWrapper });
 
     const toolbar = document.querySelector('[data-slot="window-toolbar"]');
-    expect(WINDOW_TOOLBAR_CLEARANCE).toBe(200);
+    expect(WINDOW_TOOLBAR_CLEARANCE).toBe(236);
     expect(toolbar).not.toHaveClass("justify-end");
-    expect(toolbar).toHaveStyle({ paddingLeft: "88px", width: "200px" });
+    expect(toolbar).toHaveStyle({ paddingLeft: "88px", width: "236px" });
   });
 
   it("keeps the controls clear of the traffic lights after toggling the panel", () => {
@@ -109,7 +109,7 @@ describe("WindowToolbar history controls", () => {
     fireEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
 
     const toolbar = document.querySelector('[data-slot="window-toolbar"]');
-    expect(toolbar).toHaveStyle({ paddingLeft: "88px", width: "200px" });
+    expect(toolbar).toHaveStyle({ paddingLeft: "88px", width: "236px" });
   });
 
   // Inside the shell the toggle routes through toggleNav, which collapses the
@@ -130,8 +130,16 @@ describe("WindowToolbar history controls", () => {
 
     expect(
       screen.getAllByRole("button").map((button) => button.getAttribute("aria-label")),
-    ).toEqual(["Go back", "Go forward", "Toggle sidebar"]);
+    ).toEqual(["Go back", "Go forward", "Toggle sidebar", "Reload page"]);
     expect(screen.queryByRole("button", { name: "History" })).toBeNull();
+  });
+
+  it("places a reload control immediately after the sidebar toggle", () => {
+    render(<WindowToolbar />);
+    const toggle = screen.getByRole("button", { name: "Toggle sidebar" });
+    const reload = screen.getByRole("button", { name: "Reload page" });
+    expect(toggle.nextElementSibling).toBe(reload);
+    expect(reload).toHaveAttribute("title", "Reload page");
   });
 
   it("disables Back and Forward in a fresh tab", () => {

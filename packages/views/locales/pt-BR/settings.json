@@ -639,11 +639,11 @@
   "mcp": {
     "description": "Depois de adicionar um servidor, atribua-o na aba MCP de um agente.",
     "servers_title": "Servidores compartilhados",
-    "write_only_note": "Por segurança, URLs, comandos, cabeçalhos e valores de ambiente salvos não são exibidos novamente. Para alterá-los, insira uma nova configuração completa. Renomear mantém a configuração atual e as atribuições de agentes.",
+    "write_only_note": "As configurações salvas são exibidas ao editar. Somente proprietários e administradores do workspace podem vê-las ou alterá-las.",
     "add_server": "Adicionar servidor",
     "rename_server": "Renomear servidor",
     "rename_action": "Renomear",
-    "replace_config": "Substituir configuração",
+    "replace_config": "Editar configuração",
     "rename_save": "Salvar nome",
     "rename_cancel": "Cancelar renomeação",
     "rename_required": "Informe um nome para o servidor.",

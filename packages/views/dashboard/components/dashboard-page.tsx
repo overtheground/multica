@@ -18,7 +18,7 @@ import {
   DASHBOARD_HISTORY_365D_FLAG,
 } from "@multica/core/feature-flags";
 import { workspaceSubscriptionPricesOptions } from "@multica/core/billing";
-import { useWorkspacePaths } from "@multica/core/paths";
+import { issueRouteRef, useWorkspacePaths } from "@multica/core/paths";
 import type { Agent, Squad } from "@multica/core/types";
 import { agentListOptions, squadListOptions } from "@multica/core/workspace/queries";
 import { projectListOptions } from "@multica/core/projects/queries";
@@ -27,6 +27,7 @@ import {
   dashboardUsageDailyOptions,
   dashboardUsageByAgentOptions,
   dashboardUsageBySquadOptions,
+  dashboardUsageByIssueOptions,
   dashboardAgentRunTimeOptions,
   dashboardSquadRunTimeOptions,
   dashboardRunTimeDailyOptions,
@@ -41,7 +42,7 @@ import { useViewingTimezone } from "../../common/use-viewing-timezone";
 import { CollectionPageState } from "../../layout/collection-page";
 import { PageHeader } from "../../layout/page-header";
 import { KpiCard } from "../../runtimes/components/shared";
-import { useNavigation } from "../../navigation";
+import { AppLink, useNavigation } from "../../navigation";
 import { useRestoredScrollRef } from "../../platform/scroll-restoration";
 import {
   addDaysIso,
@@ -60,6 +61,7 @@ import {
   aggregateDailyTokens,
   aggregateFailureClasses,
   aggregateFailureReasons,
+  aggregateModelTokens,
   aggregateSquadDashboardRows,
   aggregateSquadFailures,
   aggregateWeeklyErrors,
@@ -82,6 +84,9 @@ import {
   type TimeRange,
 } from "./dashboard-shared";
 import { ProjectFilter, SquadFilter, TimeRangeFilter } from "./dashboard-filters";
+import { useRangeLabel } from "./use-range-label";
+import { TokenBreakdownCard, type TokenBreakdownCardRow } from "./token-breakdown-card";
+import { ContextCard } from "./context-card";
 import { UsageTrendCard } from "./usage-trend-card";
 import { Leaderboard, type LeaderboardGroupBy } from "./leaderboard";
 import { ErrorsTab } from "./errors-tab";
@@ -97,6 +102,7 @@ import { dashboardTimeRanges } from "./dashboard-shared";
 // every render while the query is loading, which breaks useMemo's
 // reference-equality dep check and trips the exhaustive-deps lint rule.
 const EMPTY_DAILY: import("@multica/core/types").DashboardUsageDaily[] = [];
+const EMPTY_BY_ISSUE: import("@multica/core/types").DashboardUsageByIssue[] = [];
 const EMPTY_BY_AGENT: import("@multica/core/types").DashboardUsageByAgent[] = [];
 const EMPTY_BY_SQUAD: import("@multica/core/types").DashboardUsageBySquad[] = [];
 const EMPTY_RUNTIME: import("@multica/core/types").DashboardAgentRunTime[] = [];
@@ -193,6 +199,7 @@ export function DashboardPage() {
   const historyLimit = history.ready ? history.maxDays : undefined;
   const billingEnabled = useFeatureEnabled(BILLING_WORKSPACE_SUBSCRIPTIONS_FLAG, false);
   const workspacePaths = useWorkspacePaths();
+  const rangeText = useRangeLabel()(days);
   const viewPlans = () => navigation.push(`${workspacePaths.settings()}?tab=billing`);
   // Plan labels on locked ranges come from the limits Cloud enforces; prices
   // are read only once a range is actually locked.
@@ -273,7 +280,9 @@ export function DashboardPage() {
   }, [squadFilterParam, squads]);
 
   const weekCount = Math.max(1, Math.ceil(days / 7));
-  const chartFetchDays = weekCount * 7;
+  // The rolling 24h range (days === 1) is requested as `hours=24`, which the
+  // server already closes on the hour edge, so it needs no over-fetch.
+  const chartFetchDays = days === 1 ? 1 : weekCount * 7;
 
   const dailyQuery = useQuery(
     dashboardUsageDailyOptions(
@@ -308,6 +317,12 @@ export function DashboardPage() {
       !!wsId &&
       historyLimit !== undefined &&
       squadFilterParam === null,
+  });
+  // The top-tasks and context endpoints have no squad scope, so under a squad
+  // filter their cards are hidden rather than showing workspace-wide figures.
+  const byIssueQuery = useQuery({
+    ...dashboardUsageByIssueOptions(wsId, days, projectId, viewTZ, historyLimit),
+    enabled: !!wsId && historyLimit !== undefined && squadFilterParam === null,
   });
   const runTimeQuery = useQuery(
     dashboardAgentRunTimeOptions(
@@ -380,6 +395,7 @@ export function DashboardPage() {
 
   const dailyUsage = dailyQuery.data ?? EMPTY_DAILY;
   const byAgentUsage = byAgentQuery.data ?? EMPTY_BY_AGENT;
+  const byIssueUsage = byIssueQuery.data ?? EMPTY_BY_ISSUE;
   const bySquadUsage = bySquadQuery.data ?? EMPTY_BY_SQUAD;
   const runTimeRows = runTimeQuery.data ?? EMPTY_RUNTIME;
   const squadRunTimeRows = squadRunTimeQuery.data ?? EMPTY_SQUAD_RUNTIME;
@@ -393,6 +409,7 @@ export function DashboardPage() {
     dailyQuery.isFetching ||
     byAgentQuery.isFetching ||
     bySquadQuery.isFetching ||
+    byIssueQuery.isFetching ||
     runTimeQuery.isFetching ||
     squadRunTimeQuery.isFetching ||
     runTimeDailyQuery.isFetching ||
@@ -420,10 +437,12 @@ export function DashboardPage() {
   // though the per-date queries over-fetch for the weekly charts. The cutoff is
   // anchored on the viewer's timezone — the same axis the backend slices
   // `bucket_hour` on — so it lands on the same calendar boundary. Applied in
-  // both dims so 1d strictly means "today" even at the midnight edge where a
-  // wall-clock cutoff would otherwise include yesterday.
+  // both dims so 3d strictly means today and the two days before it even at
+  // the midnight edge. The rolling 24h range (days === 1) is the exception: the
+  // server already returns exactly its hourly buckets, spanning yesterday and
+  // today, so a calendar-day cutoff would cut off the older half.
   const dailyCutoffIso = useMemo(
-    () => addDaysIso(todayIso(viewTZ), -(days - 1)),
+    () => (days === 1 ? "" : addDaysIso(todayIso(viewTZ), -(days - 1))),
     [days, viewTZ],
   );
   const dailyUsageInWindow = useMemo(
@@ -463,6 +482,33 @@ export function DashboardPage() {
     () => computeDailyTotals(dailyUsageInWindow),
     [dailyUsageInWindow],
   );
+  const windowTokenTotal =
+    totals.input + totals.output + totals.cacheRead + totals.cacheWrite;
+  const modelRows = useMemo<TokenBreakdownCardRow[]>(
+    () => aggregateModelTokens(dailyUsageInWindow).map((r) => ({ ...r, label: r.key })),
+    [dailyUsageInWindow],
+  );
+  const issueRows = useMemo<TokenBreakdownCardRow[]>(
+    () =>
+      byIssueUsage.map((r) => ({
+        key: r.issue_id,
+        input: r.input_tokens,
+        output: r.output_tokens,
+        cacheRead: r.cache_read_tokens,
+        cacheWrite: r.cache_write_tokens,
+        label: (
+          <AppLink
+            href={workspacePaths.issueDetail(issueRouteRef({ id: r.issue_id, identifier: r.identifier }))}
+            newTabTitle={r.title}
+            className="hover:underline"
+          >
+            <span className="text-muted-foreground">{r.identifier}</span> {r.title}
+          </AppLink>
+        ),
+      })),
+    [byIssueUsage, workspacePaths],
+  );
+
   const dailyCost = useMemo(
     () => aggregateDailyCost(dailyUsageInWindow),
     [dailyUsageInWindow],
@@ -724,7 +770,7 @@ export function DashboardPage() {
                     section uses, expanded to four tiles. */}
                 <div className="grid grid-cols-1 divide-y rounded-lg border bg-card sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
                   <KpiCard
-                    label={t(($) => $.kpi.cost_label, { days })}
+                    label={t(($) => $.kpi.cost_label, { range: rangeText })}
                     value={<CurrencyNumberFlow value={totals.cost} locales={locales} />}
                     hint={
                       selectedSquad
@@ -738,7 +784,7 @@ export function DashboardPage() {
                     }
                   />
                   <KpiCard
-                    label={t(($) => $.kpi.tokens_label, { days })}
+                    label={t(($) => $.kpi.tokens_label, { range: rangeText })}
                     value={
                       <CompactNumberFlow
                         value={
@@ -756,7 +802,7 @@ export function DashboardPage() {
                     })}
                   />
                   <KpiCard
-                    label={t(($) => $.kpi.run_time_label, { days })}
+                    label={t(($) => $.kpi.run_time_label, { range: rangeText })}
                     value={
                       <DurationNumberFlow
                         seconds={runTimeTotals.totalSeconds}
@@ -769,7 +815,7 @@ export function DashboardPage() {
                     })}
                   />
                   <KpiCard
-                    label={t(($) => $.kpi.tasks_label, { days })}
+                    label={t(($) => $.kpi.tasks_label, { range: rangeText })}
                     value={
                       <NumberFlow
                         value={runTimeTotals.taskCount}
@@ -803,6 +849,41 @@ export function DashboardPage() {
                   lessThanMinuteLabel={lessThanMinuteLabel}
                 />
 
+                {squadFilterParam === null ? (
+                  <>
+                    <TokenBreakdownCard
+                      title={t(($) => $.breakdown.models_title)}
+                      nameHeader={t(($) => $.breakdown.header_model)}
+                      rows={modelRows}
+                      shareTotal={windowTokenTotal}
+                      emptyLabel={t(($) => $.breakdown.no_data)}
+                    />
+                    <TokenBreakdownCard
+                      title={t(($) => $.breakdown.tasks_title)}
+                      nameHeader={t(($) => $.breakdown.header_task)}
+                      rows={issueRows}
+                      shareTotal={windowTokenTotal}
+                      emptyLabel={t(($) => $.breakdown.no_data)}
+                    />
+                    <ContextCard
+                      wsId={wsId}
+                      days={days}
+                      projectId={projectId}
+                      tz={viewTZ}
+                      historyLimit={historyLimit}
+                      agents={agents}
+                    />
+                  </>
+                ) : (
+                  <TokenBreakdownCard
+                    title={t(($) => $.breakdown.models_title)}
+                    nameHeader={t(($) => $.breakdown.header_model)}
+                    rows={modelRows}
+                    shareTotal={windowTokenTotal}
+                    emptyLabel={t(($) => $.breakdown.no_data)}
+                  />
+                )}
+
                 <Leaderboard
                   rows={visibleAgentRows}
                   agents={agents}
@@ -827,7 +908,7 @@ export function DashboardPage() {
               <DashboardSkeleton />
             ) : (
               <ErrorsTab
-                days={days}
+                range={rangeText}
                 allowedDims={allowedDims}
                 totals={failureTotals}
                 classRows={failureClassRows}

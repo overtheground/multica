@@ -639,11 +639,11 @@
   "mcp": {
     "description": "Tras añadir un servidor, asígnalo desde la pestaña MCP de un agente.",
     "servers_title": "Servidores compartidos",
-    "write_only_note": "Por seguridad, las URL, comandos, cabeceras y valores de entorno guardados no se vuelven a mostrar. Para cambiarlos, introduce una configuración nueva completa. Al renombrar se conservan la configuración actual y las asignaciones a agentes.",
+    "write_only_note": "Las configuraciones guardadas se muestran al editar. Solo los propietarios y administradores del espacio de trabajo pueden verlas o cambiarlas.",
     "add_server": "Añadir servidor",
     "rename_server": "Renombrar servidor",
     "rename_action": "Renombrar",
-    "replace_config": "Reemplazar configuración",
+    "replace_config": "Editar configuración",
     "rename_save": "Guardar nombre",
     "rename_cancel": "Cancelar cambio de nombre",
     "rename_required": "Introduce un nombre de servidor.",

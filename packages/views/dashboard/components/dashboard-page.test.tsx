@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithI18n } from "../../test/i18n";
 import { NavigationProvider } from "../../navigation";
@@ -442,7 +442,7 @@ describe("DashboardPage — unreported usage", () => {
     const row = list.getAllByRole("listitem")[0] as HTMLElement;
     expect(row).toHaveTextContent("Agent One");
     expect(row).toHaveTextContent("12 runs did not report usage");
-    expect(within(row).getAllByText("—")).toHaveLength(2);
+    expect(within(row).getAllByText("—")).toHaveLength(3);
     expect(row).toHaveTextContent("3h 17m");
     expect(row).toHaveTextContent("12");
   });
@@ -455,7 +455,7 @@ describe("DashboardPage — unreported usage", () => {
     const row = list.getAllByRole("listitem")[0] as HTMLElement;
     expect(row).toHaveTextContent("Usage totals are still being processed");
     expect(row).not.toHaveTextContent("did not report usage");
-    expect(within(row).getAllByText("—")).toHaveLength(2);
+    expect(within(row).getAllByText("—")).toHaveLength(3);
   });
 
   it("keeps old-server coverage unknown without claiming unreported usage", () => {
@@ -466,7 +466,7 @@ describe("DashboardPage — unreported usage", () => {
     const row = list.getAllByRole("listitem")[0] as HTMLElement;
     expect(row).not.toHaveTextContent("did not report usage");
     expect(row).not.toHaveTextContent("still being processed");
-    expect(within(row).getAllByText("—")).toHaveLength(2);
+    expect(within(row).getAllByText("—")).toHaveLength(3);
   });
 
   it("shows both missing coverage and delayed totals", () => {
@@ -478,7 +478,7 @@ describe("DashboardPage — unreported usage", () => {
     const coverageText =
       "6 runs did not report usage · totals are still being processed";
     expect(row).toHaveTextContent(coverageText);
-    expect(within(row).getAllByText("—")).toHaveLength(2);
+    expect(within(row).getAllByText("—")).toHaveLength(3);
   });
 });
 
@@ -778,7 +778,7 @@ describe("DashboardPage — one header carries the tabs and the filters", () => 
     renderDashboard();
 
     const bar = within(screen.getByRole("banner"));
-    expect(bar.getByRole("button", { name: "Period" })).toHaveTextContent("30d");
+    expect(bar.getByRole("button", { name: "Period" })).toHaveTextContent("30D");
     expect(bar.getByRole("button", { name: "Project" })).toHaveTextContent("All projects");
   });
 
@@ -789,7 +789,7 @@ describe("DashboardPage — one header carries the tabs and the filters", () => 
 
     const bar = within(screen.getByRole("banner"));
     expect(bar.getByRole("tab", { name: /Errors/ })).toHaveAttribute("aria-selected", "true");
-    expect(bar.getByRole("button", { name: "Period" })).toHaveTextContent("30d");
+    expect(bar.getByRole("button", { name: "Period" })).toHaveTextContent("30D");
   });
 });
 
@@ -922,7 +922,7 @@ describe("DashboardPage — leaderboard density", () => {
     expect(row).toHaveStyle({
       minWidth: "fit-content",
       gridTemplateColumns:
-        "minmax(10rem, 1.6fr) minmax(6rem, 1fr) 5rem 5rem 5rem 4rem",
+        "minmax(10rem, 1.6fr) minmax(6rem, 1fr) 5rem 4rem 5rem 5rem 4rem",
     });
   });
 });
@@ -957,7 +957,7 @@ describe("DashboardPage — plan history limit (MUL-9490)", () => {
     const user = userEvent.setup();
     renderDashboard();
     const menu = await openRangeMenu(user);
-    const option = within(menu).getByRole("menuitemradio", { name: /365d/ });
+    const option = within(menu).getByRole("menuitemradio", { name: /365D/ });
     expect(option).not.toHaveAttribute("aria-disabled", "true");
     expect(within(menu).queryByText(/Your plan covers/)).toBeNull();
 
@@ -973,8 +973,8 @@ describe("DashboardPage — plan history limit (MUL-9490)", () => {
     const user = userEvent.setup();
     renderDashboard();
     const menu = await openRangeMenu(user);
-    expect(within(menu).queryByRole("menuitemradio", { name: /365d/ })).toBeNull();
-    expect(within(menu).getByRole("menuitemradio", { name: /180d/ })).toHaveAttribute("aria-disabled", "true");
+    expect(within(menu).queryByRole("menuitemradio", { name: /365D/ })).toBeNull();
+    expect(within(menu).getByRole("menuitemradio", { name: /180D/ })).toHaveAttribute("aria-disabled", "true");
     expect(queryKeys.filter((k) => k[0] === "dashboard").every((k) => k[3] !== 365 && k[3] !== 371)).toBe(true);
   });
 
@@ -989,16 +989,16 @@ describe("DashboardPage — plan history limit (MUL-9490)", () => {
     renderDashboard();
     const menu = await openRangeMenu(user);
 
-    for (const label of ["1d", "7d", "30d"]) {
+    for (const label of ["24H", "7D", "30D"]) {
       expect(within(menu).getByRole("menuitemradio", { name: new RegExp(`^${label}`) })).not.toHaveAttribute(
         "aria-disabled",
         "true",
       );
     }
-    expect(within(menu).getByRole("menuitemradio", { name: /90d/ })).toHaveAttribute("aria-disabled", "true");
-    expect(within(menu).getByRole("menuitemradio", { name: /90d/ })).toHaveTextContent("Pro");
-    expect(within(menu).getByRole("menuitemradio", { name: /180d/ })).toHaveTextContent("Business");
-    expect(within(menu).getByRole("menuitemradio", { name: /365d/ })).toHaveTextContent("Business");
+    expect(within(menu).getByRole("menuitemradio", { name: /90D/ })).toHaveAttribute("aria-disabled", "true");
+    expect(within(menu).getByRole("menuitemradio", { name: /90D/ })).toHaveTextContent("Pro");
+    expect(within(menu).getByRole("menuitemradio", { name: /180D/ })).toHaveTextContent("Business");
+    expect(within(menu).getByRole("menuitemradio", { name: /365D/ })).toHaveTextContent("Business");
     expect(menu).toHaveTextContent("Your plan covers the last 30 days.");
     expect(within(menu).getByRole("button", { name: "View plans" })).toBeInTheDocument();
     // Every query is keyed on the limit it is made under.
@@ -1015,8 +1015,8 @@ describe("DashboardPage — plan history limit (MUL-9490)", () => {
     const user = userEvent.setup();
     renderDashboard();
     const menu = await openRangeMenu(user);
-    expect(within(menu).getByRole("menuitemradio", { name: /180d/ })).toHaveTextContent("Pro");
-    expect(within(menu).getByRole("menuitemradio", { name: /365d/ })).toHaveTextContent("Business");
+    expect(within(menu).getByRole("menuitemradio", { name: /180D/ })).toHaveTextContent("Pro");
+    expect(within(menu).getByRole("menuitemradio", { name: /365D/ })).toHaveTextContent("Business");
   });
 
   it("shows only the lock when plan limits are unavailable, and no button without billing", async () => {
@@ -1025,7 +1025,7 @@ describe("DashboardPage — plan history limit (MUL-9490)", () => {
     const user = userEvent.setup();
     renderDashboard();
     const menu = await openRangeMenu(user);
-    const option = within(menu).getByRole("menuitemradio", { name: /90d/ });
+    const option = within(menu).getByRole("menuitemradio", { name: /90D/ });
     expect(option).toHaveAttribute("aria-disabled", "true");
     expect(option).not.toHaveTextContent("Pro");
     expect(option).not.toHaveTextContent("Business");
@@ -1037,14 +1037,14 @@ describe("DashboardPage — plan history limit (MUL-9490)", () => {
     const user = userEvent.setup();
     const view = renderDashboard();
     const menu = await openRangeMenu(user);
-    await user.click(within(menu).getByRole("menuitemradio", { name: /90d/ }));
-    expect(screen.getByRole("button", { name: "Period" })).toHaveTextContent("90d");
+    await user.click(within(menu).getByRole("menuitemradio", { name: /90D/ }));
+    expect(screen.getByRole("button", { name: "Period" })).toHaveTextContent("90D");
 
     // The trial ends: the limit drops to 30 while the page is open.
     historyLimitRef.current = 30;
     queryKeys.length = 0;
     view.rerender(<DashboardHarness />);
-    expect(screen.getByRole("button", { name: "Period" })).toHaveTextContent("30d");
+    expect(screen.getByRole("button", { name: "Period" })).toHaveTextContent("30D");
     expect(daysInKeys("by-agent")).toEqual(expect.arrayContaining([30]));
     expect(daysInKeys("by-agent")).not.toContain(90);
     expect(daysInKeys("daily")).toContain(35);
@@ -1053,6 +1053,65 @@ describe("DashboardPage — plan history limit (MUL-9490)", () => {
     // An upgrade lifts it; the reader's pick comes back.
     historyLimitRef.current = null;
     view.rerender(<DashboardHarness />);
-    expect(screen.getByRole("button", { name: "Period" })).toHaveTextContent("90d");
+    expect(screen.getByRole("button", { name: "Period" })).toHaveTextContent("90D");
+  });
+});
+
+describe("DashboardPage — period filter", () => {
+  beforeEach(() => {
+    queryKeys.length = 0;
+    dashboardDataRef.current = true;
+    tzRef.current = "UTC";
+    cleanup();
+  });
+
+  // The day count is the 4th segment of every dashboard key.
+  const daySegments = () =>
+    new Set(queryKeys.filter((k) => k[0] === "dashboard").map((k) => k[3]));
+
+  // The page re-renders as data lands and can close a menu that is still
+  // opening; reopen until the content shows.
+  async function openPeriodMenu(content: () => HTMLElement) {
+    await waitFor(() => {
+      const trigger = screen.getByRole("button", { name: "Period" });
+      if (trigger.getAttribute("aria-expanded") !== "true") fireEvent.click(trigger);
+      expect(content()).toBeInTheDocument();
+    }, { timeout: 5000 });
+  }
+
+  it("offers the rolling 24 hours instead of a calendar 1d preset", async () => {
+    renderDashboard();
+    await openPeriodMenu(() => screen.getByRole("menuitemradio", { name: "24H" }));
+    expect(screen.queryByRole("menuitemradio", { name: "1D" })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitemradio", { name: "30D" })).toBeInTheDocument();
+  });
+
+  it("scopes every query to a custom number of days", async () => {
+    renderDashboard();
+    await openPeriodMenu(() => screen.getByRole("spinbutton", { name: "Custom period" }));
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Custom period" }), {
+      target: { value: "3" },
+    });
+
+    queryKeys.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Period" })).toHaveTextContent("3D"),
+    );
+    // 3 days over-fetches the daily series to a full week; the per-agent
+    // rollups stay on exactly 3.
+    expect(daySegments()).toEqual(new Set([3, 7]));
+  });
+
+  it("switches to the rolling 24 hours and labels the KPIs 24H", async () => {
+    const { container } = renderDashboard();
+    await openPeriodMenu(() => screen.getByRole("menuitemradio", { name: "24H" }));
+    queryKeys.length = 0;
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "24H" }));
+
+    await waitFor(() => expect(container).toHaveTextContent("Cost · 24H"));
+    // No weekly over-fetch for the rolling day: every query is on 1.
+    expect(daySegments()).toEqual(new Set([1]));
   });
 });

@@ -312,5 +312,10 @@
     },
     "queue_label": "喚醒：{{title}}",
     "queue_fallback": "喚醒"
+  },
+  "context": {
+    "label": "ctx {{size}}",
+    "title": "機器人上次回覆的上下文:{{size}} 個 token(快取占 {{cache}}%)。並非對話長度。",
+    "empty": "尚無上下文資料"
   }
 }

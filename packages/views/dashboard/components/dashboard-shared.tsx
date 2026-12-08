@@ -15,9 +15,11 @@ import { formatDuration } from "../utils";
 // each range may be drawn at: 1d / 7d at the weekly grain collapse to a single
 // bar, 180d / 365d at the daily grain are hundreds of unreadable bars.
 //
-// 1d semantic: "today" (the natural calendar day from 00:00 in the viewer's
-// timezone), not "the last 24 hours". The `dailyCutoffIso` filter on the page
-// enforces this even at the midnight edge.
+// 1d semantic: the rolling LAST 24 HOURS from now, drawn per hour, not the
+// calendar day. The client asks the server for `hours=24`
+// (setDashboardWindow in core/api/client.ts); the server cuts the window on
+// the current hour edge and returns hourly buckets, so there is no empty tail
+// after midnight.
 export const TIME_RANGES = [
   { label: "1d", days: 1, dims: ["daily"] as const },
   { label: "7d", days: 7, dims: ["daily"] as const },
@@ -27,7 +29,9 @@ export const TIME_RANGES = [
   { label: "365d", days: 365, dims: ["weekly"] as const },
 ] as const;
 
-export type TimeRange = (typeof TIME_RANGES)[number]["days"];
+/** Number of days the dashboard is scoped to; 1 means the rolling 24 hours.
+ *  Any whole number up to the longest offered range, not only the presets. */
+export type TimeRange = number;
 export type TimeRangeOption = (typeof TIME_RANGES)[number];
 
 /**
@@ -40,6 +44,20 @@ export function dashboardTimeRanges(allowYear: boolean): readonly TimeRangeOptio
 }
 export type Dim = "daily" | "weekly";
 
+/** Longest range the menu offers: what `ranges` allows, so the custom field
+ *  follows the 365d flag. */
+export function maxRangeDays(ranges: readonly TimeRangeOption[]): number {
+  return ranges.reduce((m, r) => Math.max(m, r.days), 1);
+}
+
+/** Clamps free-form input to a whole number of days in 1..max. Returns null
+ *  for anything that is not a number, so the caller can ignore it. */
+export function parseCustomDays(raw: string, max: number): TimeRange | null {
+  const n = Math.floor(Number(raw.trim()));
+  if (raw.trim() === "" || !Number.isFinite(n)) return null;
+  return Math.min(max, Math.max(1, n));
+}
+
 /**
  * Which chart dimensions the current range may be drawn at.
  *
@@ -50,11 +68,14 @@ export type Dim = "daily" | "weekly";
  * the dependency runs one way only — a card offers whichever dimensions its
  * range allows, and nothing resets. A card-scoped control must never reach up
  * and change a page-scoped one (MUL-5759).
+ *
+ * Any number of days gets the rule the presets follow: up to a week is daily
+ * only, up to 90 days either, beyond that weekly only.
  */
 export function dimsForDays(days: TimeRange): readonly Dim[] {
-  return (
-    TIME_RANGES.find((r) => r.days === days)?.dims ?? (["daily"] as const)
-  );
+  if (days <= 7) return ["daily"];
+  if (days <= 90) return ["daily", "weekly"];
+  return ["weekly"];
 }
 
 /** Sentinel for "no project filter" — kept distinct from the empty string so
@@ -167,4 +188,13 @@ export function DurationNumberFlow({
       </NumberFlowGroup>
     </>
   );
+}
+
+/** Label of a range as the header and the KPI tiles show it: "24H" for the
+ *  rolling day, "30D" otherwise (unit localised by the `range_*` keys). */
+export function rangeLabel(
+  days: TimeRange,
+  t: (unit: "days" | "hours", n: number) => string,
+): string {
+  return days === 1 ? t("hours", 24) : t("days", days);
 }

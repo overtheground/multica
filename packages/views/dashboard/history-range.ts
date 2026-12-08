@@ -1,5 +1,10 @@
 import type { WorkspacePlanLimits } from "@multica/core/types";
-import { TIME_RANGES, type TimeRange, type TimeRangeOption } from "./components/dashboard-shared";
+import {
+  TIME_RANGES,
+  maxRangeDays,
+  type TimeRange,
+  type TimeRangeOption,
+} from "./components/dashboard-shared";
 
 /**
  * Plan-limited dashboard ranges (MUL-9490).
@@ -15,14 +20,20 @@ export function isRangeAllowed(days: TimeRange, maxDays: number | null): boolean
 
 /**
  * The range the page reads: the selection when it is offered and the plan
- * covers it, otherwise the longest offered range that fits. Derived on every render and never written back,
- * so a plan change moves the page and an upgrade restores the selection.
+ * covers it, otherwise the longest offered range that fits. A free-form number
+ * of days (not a preset) is clamped to the longest offered range and to the
+ * plan instead. Derived on every render and never written back, so a plan
+ * change moves the page and an upgrade restores the selection.
  */
 export function effectiveRange(
   selected: TimeRange,
   maxDays: number | null,
   ranges: readonly TimeRangeOption[] = TIME_RANGES,
 ): TimeRange {
+  const isPreset = TIME_RANGES.some((r) => r.days === selected);
+  if (!isPreset) {
+    return Math.max(1, Math.min(Math.floor(selected), maxRangeDays(ranges), maxDays ?? Infinity));
+  }
   const offered = ranges.some((r) => r.days === selected);
   if (offered && isRangeAllowed(selected, maxDays)) return selected;
   let best: TimeRange = TIME_RANGES[0].days;

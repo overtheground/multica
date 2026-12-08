@@ -246,6 +246,87 @@ func TestAgentSecrets_WorkspaceMcpServerSealed(t *testing.T) {
 	}
 }
 
+// The editor reads the entry back through GET .../config. With encryption on,
+// the endpoint opens the sealed value, and a row written before encryption was
+// enabled still reads as stored; with encryption off it reads the plain column.
+func TestGetWorkspaceMcpServerConfig_BothSecretModes(t *testing.T) {
+	if testHandler == nil {
+		t.Skip("database not available")
+	}
+	getConfig := func(id string) map[string]any {
+		t.Helper()
+		req := newRequest(http.MethodGet, "/api/workspaces/"+testWorkspaceID+"/mcp-servers/"+id+"/config", nil)
+		req = withURLParams(req, "id", testWorkspaceID, "serverId", id)
+		w := httptest.NewRecorder()
+		testHandler.GetWorkspaceMcpServerConfig(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("get config: %d %s", w.Code, w.Body.String())
+		}
+		var out struct {
+			Config map[string]any `json:"config"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.Config
+	}
+	update := func(id, config string) {
+		t.Helper()
+		req := newRequest(http.MethodPut, "/api/workspaces/"+testWorkspaceID+"/mcp-servers/"+id,
+			map[string]any{"config": json.RawMessage(config)})
+		w := httptest.NewRecorder()
+		testHandler.UpdateWorkspaceMcpServer(w, withURLParams(req, "id", testWorkspaceID, "serverId", id))
+		if w.Code != http.StatusOK {
+			t.Fatalf("update: %d %s", w.Code, w.Body.String())
+		}
+	}
+	replaced := `{"command":"npx","args":["server"],"env":{"TOKEN":"` + workspaceMcpTestSecret + `"}}`
+
+	t.Run("encryption off", func(t *testing.T) {
+		id := createWorkspaceMcpServerForTest(t, "editor-plain", workspaceMcpTestEntry)
+		if got := getConfig(id)["url"]; got != "https://linear.example" {
+			t.Fatalf("url = %v", got)
+		}
+		update(id, replaced)
+		if got := getConfig(id)["command"]; got != "npx" {
+			t.Fatalf("command after update = %v", got)
+		}
+	})
+
+	t.Run("encryption on", func(t *testing.T) {
+		legacyID := createWorkspaceMcpServerForTest(t, "editor-legacy", workspaceMcpTestEntry)
+		enableAgentSecretsForTest(t, 0x21)
+		if got := getConfig(legacyID)["url"]; got != "https://linear.example" {
+			t.Fatalf("pre-encryption row url = %v", got)
+		}
+
+		code, created, raw := createWorkspaceMcpServerViaAPI(t, map[string]any{
+			"name": "editor-sealed", "config": json.RawMessage(workspaceMcpTestEntry),
+		}, nil)
+		if code != http.StatusCreated {
+			t.Fatalf("create: %d %s", code, raw)
+		}
+		t.Cleanup(func() {
+			testPool.Exec(context.Background(), `DELETE FROM workspace_mcp_server WHERE id = $1`, created.ID)
+		})
+		var plain []byte
+		if err := testPool.QueryRow(context.Background(),
+			`SELECT config FROM workspace_mcp_server WHERE id = $1`, created.ID).Scan(&plain); err != nil {
+			t.Fatal(err)
+		}
+		if plain != nil {
+			t.Fatalf("config stored in plaintext: %s", plain)
+		}
+		if got := getConfig(created.ID)["url"]; got != "https://linear.example" {
+			t.Fatalf("sealed row url = %v", got)
+		}
+		update(created.ID, replaced)
+		if got := getConfig(created.ID)["command"]; got != "npx" {
+			t.Fatalf("command after sealed update = %v", got)
+		}
+	})
+}
+
 func claimTaskForTest(t *testing.T, runtimeID string) (int, *AgentTaskResponse, string) {
 	t.Helper()
 	w := httptest.NewRecorder()

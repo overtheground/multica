@@ -317,5 +317,10 @@
     },
     "queue_label": "Recordatorio: {{title}}",
     "queue_fallback": "Recordatorio"
+  },
+  "context": {
+    "label": "ctx {{size}}",
+    "title": "Contexto de la última respuesta del bot: {{size}} tokens ({{cache}} % de caché). No es la longitud del chat.",
+    "empty": "Aún no se ha informado contexto"
   }
 }

@@ -82,7 +82,8 @@
     "go_forward": "進む",
     "hold_for_history": "長押しで履歴を表示",
     "back_history": "戻る履歴",
-    "forward_history": "進む履歴"
+    "forward_history": "進む履歴",
+    "reload": "ページを再読み込み"
   },
   "sidebar": {
     "unpin_tooltip": "ピン留めを解除",

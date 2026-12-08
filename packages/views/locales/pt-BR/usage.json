@@ -12,7 +12,12 @@
     "attribution_label": "Atribuição",
     "all_attribution": "Todas as atribuições",
     "standalone_only": "Apenas agentes individuais",
-    "squads_group": "Squads"
+    "squads_group": "Squads",
+    "range_days": "{{n}}D",
+    "range_hours": "{{n}}h",
+    "custom_period": "Período personalizado",
+    "custom_days_placeholder": "Número de dias (1–{{max}})",
+    "custom_apply": "Aplicar"
   },
   "history_limit": {
     "note": "Seu plano cobre os últimos {{days}} dias. Faça upgrade para ver dados anteriores. Nada é excluído.",
@@ -25,12 +30,12 @@
     }
   },
   "kpi": {
-    "cost_label": "Custo · {{days}}D",
-    "tokens_label": "Tokens · {{days}}D",
+    "cost_label": "Custo · {{range}}",
+    "tokens_label": "Tokens · {{range}}",
     "tokens_hint": "Entrada {{input}} · Saída {{output}}",
-    "run_time_label": "Tempo de execução · {{days}}D",
+    "run_time_label": "Tempo de execução · {{range}}",
     "run_time_hint": "Em {{tasks}} execuções",
-    "tasks_label": "Execuções · {{days}}D",
+    "tasks_label": "Execuções · {{range}}",
     "tasks_hint": "{{failed}} falharam",
     "cost_squad_hint": "{{name}} no total (incl. membros delegados)",
     "cost_squad_share_hint": "Acionado por squad {{cost}} ({{pct}}%)"
@@ -62,10 +67,10 @@
     "partial_label": "{{range}} (parcial · {{covered}} / 7 dias)"
   },
   "errors": {
-    "kpi_failed_label": "Execuções com falha · {{days}}D",
+    "kpi_failed_label": "Execuções com falha · {{range}}",
     "kpi_failed_hint": "De {{total}} execuções",
-    "kpi_rate_label": "Taxa de falha · {{days}}D",
-    "kpi_agents_label": "Agentes afetados · {{days}}D",
+    "kpi_rate_label": "Taxa de falha · {{range}}",
+    "kpi_agents_label": "Agentes afetados · {{range}}",
     "kpi_agents_hint": "Mais afetado: {{name}} ({{count}} com falha)",
     "tooltip_rate": "Taxa de falha",
     "class": {
@@ -135,5 +140,30 @@
   },
   "duration": {
     "less_than_minute": "<1m"
+  },
+  "breakdown": {
+    "models_title": "Modelos",
+    "tasks_title": "Principais tarefas",
+    "header_model": "Modelo",
+    "header_task": "Tarefa",
+    "input": "Entrada",
+    "output": "Saída",
+    "cache_read": "Leitura de cache",
+    "cache_write": "Escrita de cache",
+    "total": "Total",
+    "share": "Parcela",
+    "no_data": "Sem uso neste período."
+  },
+  "context": {
+    "title": "Tamanho de contexto dos agentes",
+    "threshold": "Destacar acima de (k tokens)",
+    "no_data": "Ainda não há dados de contexto neste período.",
+    "chart_label": "Contexto máximo por dia",
+    "agent": "Agente",
+    "peak": "Máx.",
+    "average": "Média",
+    "calls": "Chamadas ao modelo",
+    "runs": "Execuções",
+    "other_agents": "Outros agentes"
   }
 }

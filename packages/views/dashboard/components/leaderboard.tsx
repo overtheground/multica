@@ -11,6 +11,7 @@ import {
   DELETED_AGENTS_ROW_ID,
   DELETED_SQUADS_ROW_ID,
   formatDuration,
+  formatShare,
   isSyntheticAgentRow,
   isSyntheticSquadRow,
   RESTRICTED_AGENTS_ROW_ID,
@@ -44,7 +45,7 @@ const LEADERBOARD_LIMIT = 10;
 const LEADERBOARD_GRID_STYLE = {
   minWidth: "fit-content",
   gridTemplateColumns:
-    "minmax(10rem, 1.6fr) minmax(6rem, 1fr) 5rem 5rem 5rem 4rem",
+    "minmax(10rem, 1.6fr) minmax(6rem, 1fr) 5rem 4rem 5rem 5rem 4rem",
 } satisfies CSSProperties;
 
 const LEADERBOARD_GRID = "grid items-center gap-3";
@@ -105,6 +106,17 @@ export function Leaderboard({
       { value: "squad" as const, label: t(($) => $.leaderboard.group_squad) },
     ],
     [t],
+  );
+
+  // Share is of the sum over every row, so it reads the same collapsed and
+  // expanded; rows without usage totals contribute nothing.
+  const tokenSum = useMemo(
+    () => rows.reduce((sum, r) => sum + (r.hasUsageTotals ? r.tokens : 0), 0),
+    [rows],
+  );
+  const squadTokenSum = useMemo(
+    () => squadRows.reduce((sum, r) => sum + (r.hasUsageTotals ? r.tokens : 0), 0),
+    [squadRows],
   );
 
   const sortedRows = useMemo(() => {
@@ -274,6 +286,9 @@ export function Leaderboard({
         >
           {tokenText}
         </div>
+        <div className="text-right text-caption tabular-nums text-muted-foreground">
+          {usageUnavailable ? "—" : formatShare(row.tokens, tokenSum)}
+        </div>
         <div
           className={`text-right tabular-nums ${sortBy === "cost" ? "text-body font-medium" : "text-caption text-muted-foreground"}`}
         >
@@ -385,6 +400,9 @@ export function Leaderboard({
               <span />
               <span className={colClass("tokens")}>
                 {t(($) => $.leaderboard.header_tokens)}
+              </span>
+              <span className="text-right text-muted-foreground">
+                {t(($) => $.breakdown.share)}
               </span>
               <span className={colClass("cost")}>
                 {t(($) => $.leaderboard.header_cost)}
@@ -508,6 +526,9 @@ export function Leaderboard({
                             className={`text-right text-caption tabular-nums ${sortBy === "tokens" ? "font-medium text-foreground" : "text-muted-foreground"}`}
                           >
                             {tokenText}
+                          </div>
+                          <div className="text-right text-caption tabular-nums text-muted-foreground">
+                            {usageUnavailable ? "—" : formatShare(row.tokens, squadTokenSum)}
                           </div>
                           <div
                             className={`text-right tabular-nums ${sortBy === "cost" ? "text-body font-medium" : "text-caption text-muted-foreground"}`}

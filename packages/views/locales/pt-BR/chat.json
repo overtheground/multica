@@ -317,5 +317,10 @@
     },
     "queue_label": "Retomada: {{title}}",
     "queue_fallback": "Retomada"
+  },
+  "context": {
+    "label": "ctx {{size}}",
+    "title": "Contexto da última resposta do bot: {{size}} tokens ({{cache}}% do cache). Não é o tamanho do chat.",
+    "empty": "Nenhum contexto informado ainda"
   }
 }

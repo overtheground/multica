@@ -81,7 +81,7 @@ function useFailureClassLabel(): (c: FailureClass) => string {
  * a fifth option on a toggle whose other four were spend metrics.
  */
 export function ErrorsTab({
-  days,
+  range,
   allowedDims,
   totals,
   classRows,
@@ -95,7 +95,7 @@ export function ErrorsTab({
   allowSquadGrouping = false,
   locales,
 }: {
-  days: number;
+  range: string;
   allowedDims: readonly Dim[];
   totals: FailureTotals;
   classRows: FailureClassRow[];
@@ -128,7 +128,7 @@ export function ErrorsTab({
     <div className="space-y-5">
       <div className="grid grid-cols-1 divide-y rounded-lg border bg-card sm:grid-cols-3 sm:divide-x sm:divide-y-0">
         <KpiCard
-          label={t(($) => $.errors.kpi_failed_label, { days })}
+          label={t(($) => $.errors.kpi_failed_label, { range })}
           value={
             <NumberFlow
               value={totals.failed}
@@ -145,7 +145,7 @@ export function ErrorsTab({
             two denominators read as a contradiction unless each says what it
             is counting. */}
         <KpiCard
-          label={t(($) => $.errors.kpi_rate_label, { days })}
+          label={t(($) => $.errors.kpi_rate_label, { range })}
           value={formatRate(totals.failed, totals.total)}
           hint={t(($) => $.errors.summary, {
             failed: totals.failed,
@@ -154,7 +154,7 @@ export function ErrorsTab({
           })}
         />
         <KpiCard
-          label={t(($) => $.errors.kpi_agents_label, { days })}
+          label={t(($) => $.errors.kpi_agents_label, { range })}
           value={
             <NumberFlow
               value={affectedAgents}

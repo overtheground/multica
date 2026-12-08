@@ -64,7 +64,8 @@
     "go_forward": "Adelante",
     "hold_for_history": "Mantén pulsado para ver el historial",
     "back_history": "Historial hacia atrás",
-    "forward_history": "Historial hacia delante"
+    "forward_history": "Historial hacia delante",
+    "reload": "Recargar página"
   },
   "whats_new": {
     "trigger": "Novedades",

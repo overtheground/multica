@@ -6,7 +6,7 @@ import {
   useState,
   type PointerEventHandler,
 } from "react";
-import { ArrowLeft, ArrowRight } from "@multica/ui/icons";
+import { ArrowLeft, ArrowRight, RotateCw } from "@multica/ui/icons";
 import { SidebarTrigger } from "@multica/ui/components/ui/sidebar";
 import {
   DropdownMenu,
@@ -33,11 +33,11 @@ import { browsingHistoryKeyForUrl } from "@/stores/tab-store";
 
 // Controls sit left-aligned just past the macOS traffic lights, which end
 // around x=76 with trafficLightPosition { x: 16 }. The clearance covers that
-// inset plus Back, Forward and the panel toggle (3 × 28px, 2 × 8px gaps) and
-// a 12px trailing pad. It spans the rail and the start of the tab bar, which
+// inset plus Back, Forward, the panel toggle and Reload (4 × 28px, 3 × 8px
+// gaps) and a 12px trailing pad. It spans the rail and the start of the tab bar, which
 // pads itself past it.
 export const TRAFFIC_LIGHT_CLEARANCE = 88;
-export const WINDOW_TOOLBAR_CLEARANCE = 200;
+export const WINDOW_TOOLBAR_CLEARANCE = 236;
 const LONG_PRESS_DURATION_MS = 500;
 const LONG_PRESS_MOVE_TOLERANCE_PX = 8;
 const MAX_HISTORY_MENU_ITEMS = 30;
@@ -371,6 +371,15 @@ export function WindowToolbar() {
           }
           style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
         />
+        <button
+          type="button"
+          aria-label={t(($) => $.window.reload)}
+          title={t(($) => $.window.reload)}
+          className={navButtonClassName}
+          onClick={() => window.location.reload()}
+        >
+          <RotateCw aria-hidden className="size-4" />
+        </button>
       </div>
 
       <DropdownMenu

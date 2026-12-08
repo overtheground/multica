@@ -734,6 +734,16 @@ export function parseDashboardHistoryLimit(value: string | null): number | null 
   return Number.isSafeInteger(days) && days > 0 ? days : null;
 }
 
+// The dashboard reads a one-day range as the rolling last 24 hours, not the
+// calendar day: the server splits the date-bucketed series per hour for
+// `hours=N` and closes the per-agent windows on the same hour edge.
+export const DASHBOARD_ROLLING_DAY_HOURS = 24;
+
+function setDashboardWindow(search: URLSearchParams, days: number | undefined) {
+  if (days === 1) search.set("hours", String(DASHBOARD_ROLLING_DAY_HOURS));
+  else if (days) search.set("days", String(days));
+}
+
 export interface DashboardRequestParams {
   days?: number;
   project_id?: string | null;
@@ -3330,7 +3340,7 @@ export class ApiClient {
     endpoint: string,
   ): Promise<T[]> {
     const search = new URLSearchParams();
-    if (params.days) search.set("days", String(params.days));
+    setDashboardWindow(search, params.days);
     if (params.project_id) search.set("project_id", params.project_id);
     if (params.squad_id) search.set("squad_id", params.squad_id);
     if (params.tz) search.set("tz", params.tz);

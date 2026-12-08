@@ -635,7 +635,10 @@
       "save_failed_toast": "無法儲存 MCP 配置",
       "redacted_title": "已配置，但當前不可見",
       "redacted_hint": "只有 AI 代理 owner 或工作區 admin 可以檢視此配置。",
-      "dialog_json_help": "以 JSON 編輯完整的伺服器配置。"
+      "dialog_json_help": "以 JSON 編輯完整的伺服器配置。",
+      "dialog_show_configuration": "顯示配置",
+      "dialog_hide_configuration": "隱藏配置",
+      "dialog_configuration_hidden": "配置已隱藏"
     },
     "runtime_config": {
       "mode_label": "路由模式",
