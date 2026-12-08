@@ -43,6 +43,7 @@ import (
 
 	"github.com/multica-ai/multica/server/internal/attribution"
 	"github.com/multica-ai/multica/server/internal/integrations/channel"
+	"github.com/multica-ai/multica/server/internal/projectaccess"
 	"github.com/multica-ai/multica/server/internal/util"
 	db "github.com/multica-ai/multica/server/pkg/db/generated"
 	"github.com/multica-ai/multica/server/pkg/dbid"
@@ -697,6 +698,16 @@ func (n *TaskStatusNotifier) notifySubscriber(ctx context.Context, ev db.TaskSta
 	}
 	if len(sub.ProjectIds) > 0 && !slices.Contains(sub.ProjectIds, issue.ProjectID) {
 		return "", nil
+	}
+	// The message carries the issue title and the run's final comment, so a
+	// subscriber who cannot see a private project (MUL-8472) hears nothing
+	// about its issues.
+	hidden, err := projectaccess.ForPrincipals(ctx, q, sub.WorkspaceID, sub.UserID)
+	if err != nil {
+		return "", fmt.Errorf("resolve project access: %w", err)
+	}
+	if !hidden.CanSeeProject(issue.ProjectID) {
+		return "suppressed:project_hidden", nil
 	}
 	if ev.Source == "issue" {
 		if ev.ActorType.String == "member" && ev.ActorID == sub.UserID {

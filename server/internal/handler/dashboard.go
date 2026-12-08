@@ -1171,6 +1171,13 @@ func (h *Handler) GetDashboardUsageByIssue(w http.ResponseWriter, r *http.Reques
 	if !ok {
 		return
 	}
+	if !h.dashboardProjectVisible(w, r, workspaceID, projectID) {
+		return
+	}
+	hidden, ok := h.requestHiddenProjects(w, r, workspaceID)
+	if !ok {
+		return
+	}
 	restricted, ok := h.dashboardRestrictedAgents(w, r, workspaceID, member.Role)
 	if !ok {
 		return
@@ -1190,6 +1197,7 @@ func (h *Handler) GetDashboardUsageByIssue(w http.ResponseWriter, r *http.Reques
 		Since:            since,
 		ProjectID:        projectID,
 		ExcludedAgentIds: excluded,
+		HiddenProjectIds: hidden.Param(),
 		RowLimit:         dashboardTopIssuesLimit,
 	})
 	if err != nil {

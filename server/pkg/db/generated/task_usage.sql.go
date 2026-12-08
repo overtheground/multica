@@ -1041,9 +1041,12 @@ WHERE a.workspace_id = $1
   AND tu.created_at >= $2::timestamptz
   AND ($3::uuid IS NULL OR i.project_id = $3)
   AND NOT (atq.agent_id = ANY($4::uuid[]))
+  -- An issue title is not aggregate data: private projects (MUL-8472) the
+  -- viewer cannot see are left out.
+  AND ($5::uuid[] IS NULL OR NOT (COALESCE(i.project_id, '00000000-0000-0000-0000-000000000000'::uuid) = ANY($5::uuid[])))
 GROUP BY i.id, i.number, i.title, w.issue_prefix
 ORDER BY SUM(tu.input_tokens + tu.output_tokens + tu.cache_read_tokens + tu.cache_write_tokens) DESC, i.id
-LIMIT $5::int
+LIMIT $6::int
 `
 
 type ListDashboardUsageByIssueParams struct {
@@ -1051,6 +1054,7 @@ type ListDashboardUsageByIssueParams struct {
 	Since            pgtype.Timestamptz `json:"since"`
 	ProjectID        pgtype.UUID        `json:"project_id"`
 	ExcludedAgentIds []pgtype.UUID      `json:"excluded_agent_ids"`
+	HiddenProjectIds []pgtype.UUID      `json:"hidden_project_ids"`
 	RowLimit         int32              `json:"row_limit"`
 }
 
@@ -1081,6 +1085,7 @@ func (q *Queries) ListDashboardUsageByIssue(ctx context.Context, arg ListDashboa
 		arg.Since,
 		arg.ProjectID,
 		arg.ExcludedAgentIds,
+		arg.HiddenProjectIds,
 		arg.RowLimit,
 	)
 	if err != nil {

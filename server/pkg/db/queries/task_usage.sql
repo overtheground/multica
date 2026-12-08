@@ -474,6 +474,9 @@ WHERE a.workspace_id = $1
   AND tu.created_at >= @since::timestamptz
   AND (sqlc.narg('project_id')::uuid IS NULL OR i.project_id = sqlc.narg('project_id'))
   AND NOT (atq.agent_id = ANY(@excluded_agent_ids::uuid[]))
+  -- An issue title is not aggregate data: private projects (MUL-8472) the
+  -- viewer cannot see are left out.
+  AND (sqlc.narg('hidden_project_ids')::uuid[] IS NULL OR NOT (COALESCE(i.project_id, '00000000-0000-0000-0000-000000000000'::uuid) = ANY(sqlc.narg('hidden_project_ids')::uuid[])))
 GROUP BY i.id, i.number, i.title, w.issue_prefix
 ORDER BY SUM(tu.input_tokens + tu.output_tokens + tu.cache_read_tokens + tu.cache_write_tokens) DESC, i.id
 LIMIT @row_limit::int;

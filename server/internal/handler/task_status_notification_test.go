@@ -1397,3 +1397,32 @@ func TestTaskStatusNotificationJudgesResultStatusNotCategory(t *testing.T) {
 		t.Fatalf("custom done under a done-only subscription = %v", got)
 	}
 }
+
+// TestTaskStatusNotificationSkipsPrivateProjectTheSubscriberCannotSee: the
+// message carries the issue title and the run's final comment, so a private
+// project (MUL-8472) the subscriber is not in stays silent.
+func TestTaskStatusNotificationSkipsPrivateProjectTheSubscriberCannotSee(t *testing.T) {
+	e := newTSNEnv(t)
+	e.openChat()
+	e.mustSubscribe()
+	projectID := e.fx.Project(t, "TSN secret", testutil.Cols{"visibility": "private"})
+
+	hiddenIssue := e.fx.Issue(t, "hidden", testutil.Cols{"status": "in_progress", "project_id": projectID})
+	e.finishIssueRun(hiddenIssue, "in_review", "секретный итог")
+	e.tick()
+	if got := e.eventOutcomes(hiddenIssue); len(got) != 1 || got[0] != "suppressed:project_hidden" {
+		t.Fatalf("outcomes for a hidden project: %v", got)
+	}
+	if notes := e.notifications(hiddenIssue); len(notes) != 0 {
+		t.Fatalf("a notification was composed for a hidden project: %+v", notes)
+	}
+
+	// Membership in the project restores the notification.
+	e.fx.Exec(t, `INSERT INTO project_member (workspace_id, project_id, user_id) VALUES ($1, $2, $3)`, e.workspaceID, projectID, e.userID)
+	visibleIssue := e.fx.Issue(t, "visible", testutil.Cols{"status": "in_progress", "project_id": projectID})
+	e.finishIssueRun(visibleIssue, "in_review", "итог")
+	e.tick()
+	if got := e.eventOutcomes(visibleIssue); len(got) != 1 || got[0] != "notified" {
+		t.Fatalf("outcomes for a visible project: %v", got)
+	}
+}
