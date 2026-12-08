@@ -3655,7 +3655,7 @@ describe("ApiClient dashboard window", () => {
     await new ApiClient("https://api.example.test").getDashboardUsageDaily({ days: 1, tz: "UTC" });
     const q = queryOf(fetchMock);
     expect(q.get("hours")).toBe("24");
-    expect(q.has("days")).toBe(false);
+    expect(q.get("days")).toBe("1");
   });
 
   it("keeps calendar days for every other range", async () => {

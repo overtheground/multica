@@ -740,8 +740,10 @@ export function parseDashboardHistoryLimit(value: string | null): number | null 
 export const DASHBOARD_ROLLING_DAY_HOURS = 24;
 
 function setDashboardWindow(search: URLSearchParams, days: number | undefined) {
+  if (days) search.set("days", String(days));
+  // `days=1` stays beside `hours` so an endpoint that ignores `hours` still
+  // answers one day rather than the 30-day default.
   if (days === 1) search.set("hours", String(DASHBOARD_ROLLING_DAY_HOURS));
-  else if (days) search.set("days", String(days));
 }
 
 export interface DashboardRequestParams {

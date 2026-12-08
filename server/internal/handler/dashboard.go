@@ -563,6 +563,7 @@ func (h *Handler) GetDashboardUsageBySquad(w http.ResponseWriter, r *http.Reques
 	}
 	tz := h.resolveViewingTZ(r)
 	window := h.dashboardCutoff(w, r, workspaceID, tz, 1)
+	window = withHoursWindow(r, window)
 	since := window.since
 
 	rows, err := h.Queries.ListDashboardUsageBySquad(r.Context(), db.ListDashboardUsageBySquadParams{
@@ -769,6 +770,7 @@ func (h *Handler) GetDashboardSquadRunTime(w http.ResponseWriter, r *http.Reques
 	}
 	tz := h.resolveViewingTZ(r)
 	window := h.dashboardCutoff(w, r, workspaceID, tz, 1)
+	window = withHoursWindow(r, window)
 	since := window.since
 
 	rows, err := h.Queries.ListDashboardSquadRunTime(r.Context(), db.ListDashboardSquadRunTimeParams{
@@ -1067,6 +1069,7 @@ func (h *Handler) GetDashboardFailuresBySquad(w http.ResponseWriter, r *http.Req
 	}
 	tz := h.resolveViewingTZ(r)
 	window := h.dashboardCutoff(w, r, workspaceID, tz, 1)
+	window = withHoursWindow(r, window)
 	since := window.since
 
 	rows, err := h.Queries.ListDashboardFailuresBySquad(r.Context(), db.ListDashboardFailuresBySquadParams{
