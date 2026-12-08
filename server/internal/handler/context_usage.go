@@ -113,6 +113,9 @@ func (h *Handler) GetDashboardContextByAgent(w http.ResponseWriter, r *http.Requ
 	if !ok {
 		return
 	}
+	if !h.dashboardProjectVisible(w, r, workspaceID, projectID) {
+		return
+	}
 	restricted, ok := h.dashboardRestrictedAgents(w, r, workspaceID, member.Role)
 	if !ok {
 		return
@@ -166,6 +169,9 @@ func (h *Handler) GetDashboardContextDaily(w http.ResponseWriter, r *http.Reques
 	}
 	projectID, ok := parseProjectIDParam(w, r)
 	if !ok {
+		return
+	}
+	if !h.dashboardProjectVisible(w, r, workspaceID, projectID) {
 		return
 	}
 	tz := h.resolveViewingTZ(r)

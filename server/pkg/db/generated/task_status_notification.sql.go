@@ -550,7 +550,7 @@ func (q *Queries) GetChannelUserBindingForMemberOnInstallation(ctx context.Conte
 }
 
 const getLatestAgentCommentForTask = `-- name: GetLatestAgentCommentForTask :one
-SELECT id, issue_id, author_type, author_id, content, type, created_at, updated_at, parent_id, workspace_id, resolved_at, resolved_by_type, resolved_by_id, source_task_id, quick_action_id, via_plugin_id, revision, recovery_settled_at, deleted_at, suppressed_agent_ids FROM comment
+SELECT id, issue_id, author_type, author_id, content, type, created_at, updated_at, parent_id, workspace_id, resolved_at, resolved_by_type, resolved_by_id, source_task_id, quick_action_id, via_plugin_id, revision, recovery_settled_at, deleted_at, suppressed_agent_ids, pinned_at, pinned_by_type, pinned_by_id FROM comment
 WHERE issue_id = $1
   AND source_task_id = $2
   AND author_type = 'agent'
@@ -589,6 +589,9 @@ func (q *Queries) GetLatestAgentCommentForTask(ctx context.Context, arg GetLates
 		&i.RecoverySettledAt,
 		&i.DeletedAt,
 		&i.SuppressedAgentIds,
+		&i.PinnedAt,
+		&i.PinnedByType,
+		&i.PinnedByID,
 	)
 	return i, err
 }

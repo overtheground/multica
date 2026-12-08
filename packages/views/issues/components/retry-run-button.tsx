@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, RotateCcw } from "lucide-react";
+import { Loader2, RotateCcw } from "@multica/ui/icons";
 import { toast } from "sonner";
 import { api, dispatchReasonCode } from "@multica/core/api";
 import type { AgentTask } from "@multica/core/types";
@@ -12,9 +12,9 @@ import {
 } from "@multica/ui/components/ui/tooltip";
 import { useT } from "../../i18n";
 
-/** Retry only makes sense for terminal-but-not-success runs. */
+/** Retry only makes sense for terminal-but-not-success runs that weren't switched away. */
 export function canRetryRun(task: AgentTask): boolean {
-  return task.status === "failed" || task.status === "cancelled";
+  return (task.status === "failed" || task.status === "cancelled") && !task.reassigned_to_task_id;
 }
 
 // Re-runs one specific past run. Shared by the execution log's rows and the

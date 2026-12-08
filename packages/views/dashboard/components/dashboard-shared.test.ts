@@ -1,29 +1,38 @@
 import { describe, expect, it } from "vitest";
 import {
-  MAX_RANGE_DAYS,
+  TIME_RANGES,
+  dashboardTimeRanges,
   dimsForDays,
+  maxRangeDays,
   parseCustomDays,
   rangeLabel,
 } from "./dashboard-shared";
 
 describe("parseCustomDays", () => {
   it("accepts a whole number of days", () => {
-    expect(parseCustomDays("2")).toBe(2);
-    expect(parseCustomDays(" 3 ")).toBe(3);
-    expect(parseCustomDays("45")).toBe(45);
+    expect(parseCustomDays("2", 180)).toBe(2);
+    expect(parseCustomDays(" 3 ", 180)).toBe(3);
+    expect(parseCustomDays("45", 180)).toBe(45);
   });
 
-  it("rounds fractions down and clamps to 1..MAX_RANGE_DAYS", () => {
-    expect(parseCustomDays("2.9")).toBe(2);
-    expect(parseCustomDays("0")).toBe(1);
-    expect(parseCustomDays("-5")).toBe(1);
-    expect(parseCustomDays("100000")).toBe(MAX_RANGE_DAYS);
+  it("rounds fractions down and clamps to 1..max", () => {
+    expect(parseCustomDays("2.9", 180)).toBe(2);
+    expect(parseCustomDays("0", 180)).toBe(1);
+    expect(parseCustomDays("-5", 180)).toBe(1);
+    expect(parseCustomDays("100000", 180)).toBe(180);
   });
 
   it("rejects input that is not a number", () => {
-    expect(parseCustomDays("")).toBeNull();
-    expect(parseCustomDays("  ")).toBeNull();
-    expect(parseCustomDays("abc")).toBeNull();
+    expect(parseCustomDays("", 180)).toBeNull();
+    expect(parseCustomDays("  ", 180)).toBeNull();
+    expect(parseCustomDays("abc", 180)).toBeNull();
+  });
+});
+
+describe("maxRangeDays", () => {
+  it("follows the offered ranges, so the custom field follows the 365d flag", () => {
+    expect(maxRangeDays(TIME_RANGES)).toBe(365);
+    expect(maxRangeDays(dashboardTimeRanges(false))).toBe(180);
   });
 });
 

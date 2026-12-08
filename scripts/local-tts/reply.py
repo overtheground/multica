@@ -28,6 +28,25 @@ def split_text(text, limit=MAX_CHARS):
     return result
 
 
+def has_task_context(environ=None):
+    # Pooled daemon processes strip MULTICA_TASK_ID from the environment and
+    # expose it only through the task env file, which `multica` itself reads.
+    environ = os.environ if environ is None else environ
+    if environ.get('MULTICA_TASK_ID'):
+        return True
+    path = environ.get('MULTICA_TASK_ENV_FILE')
+    if not path:
+        return False
+    try:
+        payload = json.loads(Path(path).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(payload, dict) or payload.get('active') is not True:
+        return False
+    env = payload.get('env')
+    return isinstance(env, dict) and bool(env.get('MULTICA_TASK_ID'))
+
+
 def synthesize(text, directory):
     import av
     import numpy as np
@@ -105,7 +124,7 @@ def main():
     text = args.text_file.read_text(encoding='utf-8')
     if not text.strip():
         raise SystemExit('Empty reply: no audio generated')
-    if args.upload and not os.environ.get('MULTICA_TASK_ID'):
+    if args.upload and not has_task_context():
         raise SystemExit('Upload requires the current Multica chat task')
     args.output_dir.mkdir(parents=True, exist_ok=True)
     with (ROOT / 'synthesis.lock').open('a') as lock:

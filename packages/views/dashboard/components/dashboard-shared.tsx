@@ -1,43 +1,61 @@
 "use client";
 
+import { useId } from "react";
+import { motion } from "motion/react";
+import { useReducedMotion } from "@multica/core/appearance";
+import { UI_INDICATOR_SPRING } from "@multica/ui/lib/motion";
 import {
   NumberFlow,
   NumberFlowGroup,
 } from "@multica/ui/components/ui/number-flow";
 import { formatDuration } from "../utils";
 
-// Period selector — presets plus a free-form number of days. `dims` on a
-// preset documents which chart dimensions the range may be drawn at (see
-// `dimsForDays`): 7d at the weekly grain collapses to a single bar, 180d at the
-// daily grain is 180 unreadable bars.
+// Period selector — mirrors the runtime detail page so users see the same
+// option set across both dashboards. `dims` declares which chart dimensions
+// each range may be drawn at: 1d / 7d at the weekly grain collapse to a single
+// bar, 180d / 365d at the daily grain are hundreds of unreadable bars.
 //
-// 1d semantic: the rolling LAST 24 HOURS from now, drawn per hour — not the
+// 1d semantic: the rolling LAST 24 HOURS from now, drawn per hour, not the
 // calendar day. The client asks the server for `hours=24`
 // (setDashboardWindow in core/api/client.ts); the server cuts the window on
 // the current hour edge and returns hourly buckets, so there is no empty tail
 // after midnight.
 export const TIME_RANGES = [
-  { days: 1 },
-  { days: 7 },
-  { days: 30 },
-  { days: 90 },
-  { days: 180 },
+  { label: "1d", days: 1, dims: ["daily"] as const },
+  { label: "7d", days: 7, dims: ["daily"] as const },
+  { label: "30d", days: 30, dims: ["daily", "weekly"] as const },
+  { label: "90d", days: 90, dims: ["daily", "weekly"] as const },
+  { label: "180d", days: 180, dims: ["weekly"] as const },
+  { label: "365d", days: 365, dims: ["weekly"] as const },
 ] as const;
 
-/** Longest selectable range. Keeps the weekly over-fetch
- *  (`ceil(days / 7) * 7`) inside the server's 365-day `days` cap. */
-export const MAX_RANGE_DAYS = 180;
-
-/** Number of days the dashboard is scoped to; 1 means the rolling 24 hours. */
+/** Number of days the dashboard is scoped to; 1 means the rolling 24 hours.
+ *  Any whole number up to the longest offered range, not only the presets. */
 export type TimeRange = number;
+export type TimeRangeOption = (typeof TIME_RANGES)[number];
+
+/**
+ * The ranges the dashboard offers. 365d follows the dashboard_history_365d
+ * flag: on by default on servers that support it, and a kill switch should
+ * the year-long queries be too slow for a deployment (MUL-9490).
+ */
+export function dashboardTimeRanges(allowYear: boolean): readonly TimeRangeOption[] {
+  return allowYear ? TIME_RANGES : TIME_RANGES.filter((r) => r.days !== 365);
+}
 export type Dim = "daily" | "weekly";
 
-/** Clamps free-form input to a whole number of days in 1..MAX_RANGE_DAYS.
- *  Returns null for anything that is not a number, so the caller can ignore it. */
-export function parseCustomDays(raw: string): TimeRange | null {
+/** Longest range the menu offers: what `ranges` allows, so the custom field
+ *  follows the 365d flag. */
+export function maxRangeDays(ranges: readonly TimeRangeOption[]): number {
+  return ranges.reduce((m, r) => Math.max(m, r.days), 1);
+}
+
+/** Clamps free-form input to a whole number of days in 1..max. Returns null
+ *  for anything that is not a number, so the caller can ignore it. */
+export function parseCustomDays(raw: string, max: number): TimeRange | null {
   const n = Math.floor(Number(raw.trim()));
   if (raw.trim() === "" || !Number.isFinite(n)) return null;
-  return Math.min(MAX_RANGE_DAYS, Math.max(1, n));
+  return Math.min(max, Math.max(1, n));
 }
 
 /**
@@ -51,8 +69,8 @@ export function parseCustomDays(raw: string): TimeRange | null {
  * range allows, and nothing resets. A card-scoped control must never reach up
  * and change a page-scoped one (MUL-5759).
  *
- * Any number of days gets the same rule the presets follow: up to a week is
- * daily only, up to 90 days either, beyond that weekly only.
+ * Any number of days gets the rule the presets follow: up to a week is daily
+ * only, up to 90 days either, beyond that weekly only.
  */
 export function dimsForDays(days: TimeRange): readonly Dim[] {
   if (days <= 7) return ["daily"];
@@ -63,6 +81,10 @@ export function dimsForDays(days: TimeRange): readonly Dim[] {
 /** Sentinel for "no project filter" — kept distinct from the empty string so
  *  it survives a refactor that ever lets a project be slug-keyed. */
 export const ALL_PROJECTS = "__all__";
+
+/** Sentinels for the dashboard's attribution (Squad / standalone) filter. */
+export const ALL_SQUADS = "__all__";
+export const STANDALONE_SQUAD = "__standalone__";
 
 /**
  * Card-local segmented control — the pill toggle used *inside* a card to pick
@@ -90,27 +112,43 @@ export function Segmented<T extends string | number>({
   options: readonly { label: string; value: T }[];
   label: string;
 }) {
+  const indicatorId = useId();
+  const prefersReducedMotion = useReducedMotion();
+  const transition = prefersReducedMotion ? { duration: 0 } : UI_INDICATOR_SPRING;
+
   return (
     <div
       role="group"
       aria-label={label}
       className="inline-flex items-center gap-0.5 rounded-md bg-muted p-0.5"
     >
-      {options.map((o) => (
-        <button
-          key={String(o.value)}
-          type="button"
-          aria-pressed={o.value === value}
-          onClick={() => onChange(o.value)}
-          className={`rounded-sm px-2.5 py-1 text-caption font-medium transition-colors ${
-            o.value === value
-              ? "bg-background text-foreground shadow-sm"
-              : "text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          {o.label}
-        </button>
-      ))}
+      {options.map((o) => {
+        const active = o.value === value;
+        return (
+          <button
+            key={String(o.value)}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(o.value)}
+            className={`relative rounded-sm px-2.5 py-1 text-caption font-medium transition-colors ${
+              active
+                ? "text-foreground"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            {active && (
+              <motion.span
+                layoutId={indicatorId}
+                transition={transition}
+                aria-hidden="true"
+                data-slot="segmented-indicator"
+                className="pointer-events-none absolute inset-0 rounded-sm bg-background shadow-sm"
+              />
+            )}
+            <span className="relative z-10">{o.label}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -156,7 +194,7 @@ export function DurationNumberFlow({
  *  rolling day, "30D" otherwise (unit localised by the `range_*` keys). */
 export function rangeLabel(
   days: TimeRange,
-  t: (key: "days" | "hours", n: number) => string,
+  t: (unit: "days" | "hours", n: number) => string,
 ): string {
   return days === 1 ? t("hours", 24) : t("days", days);
 }

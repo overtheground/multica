@@ -1,7 +1,10 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { dashboardContextOptions } from "@multica/core/dashboard/queries";
+import {
+  dashboardContextOptions,
+  type DashboardHistoryLimitParam,
+} from "@multica/core/dashboard";
 import type { DashboardContextRow } from "@multica/core/types";
 import { formatTokens } from "../../runtimes/utils";
 import { useT } from "../../i18n";
@@ -21,18 +24,20 @@ export function ContextCard({
   days,
   projectId,
   tz,
+  historyLimit,
   agents,
 }: {
   wsId: string;
   days: number;
   projectId: string | null;
   tz: string;
+  historyLimit: DashboardHistoryLimitParam;
   agents: { id: string; name: string }[];
 }) {
   const { t } = useT("usage");
   const [threshold, setThreshold] = useContextThreshold();
-  const byAgent = useQuery(dashboardContextOptions("by-agent", wsId, days, projectId, tz));
-  const daily = useQuery(dashboardContextOptions("daily", wsId, days, projectId, tz));
+  const byAgent = useQuery(dashboardContextOptions("by-agent", wsId, days, projectId, tz, historyLimit));
+  const daily = useQuery(dashboardContextOptions("daily", wsId, days, projectId, tz, historyLimit));
   const agentRows = byAgent.data ?? [];
   const dailyRows = (daily.data ?? []).toSorted((a, b) =>
     bucketKey({ date: a.date ?? "", hour: a.hour }).localeCompare(

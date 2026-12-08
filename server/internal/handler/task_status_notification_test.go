@@ -297,6 +297,8 @@ func (e *tsnEnv) claimAndCompleteInSession(output, sessionID string, rolloutMiss
 	e.t.Helper()
 	w := httptest.NewRecorder()
 	req := newDaemonTokenRequest("POST", "/api/daemon/runtimes/"+e.runtimeID+"/claim", nil, e.workspaceID, e.daemonID)
+	// The daemon token is bound to the runtime owner (MUL-8154); the fixture runtime is the member's.
+	req = req.WithContext(middleware.WithDaemonTokenOwnerID(req.Context(), e.userID))
 	rctx := chi.NewRouteContext()
 	rctx.URLParams.Add("runtimeId", e.runtimeID)
 	req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rctx))
@@ -1393,5 +1395,34 @@ func TestTaskStatusNotificationJudgesResultStatusNotCategory(t *testing.T) {
 	}
 	if got := e.eventOutcomes(shipped); got[len(got)-1] != "notified" {
 		t.Fatalf("custom done under a done-only subscription = %v", got)
+	}
+}
+
+// TestTaskStatusNotificationSkipsPrivateProjectTheSubscriberCannotSee: the
+// message carries the issue title and the run's final comment, so a private
+// project (MUL-8472) the subscriber is not in stays silent.
+func TestTaskStatusNotificationSkipsPrivateProjectTheSubscriberCannotSee(t *testing.T) {
+	e := newTSNEnv(t)
+	e.openChat()
+	e.mustSubscribe()
+	projectID := e.fx.Project(t, "TSN secret", testutil.Cols{"visibility": "private"})
+
+	hiddenIssue := e.fx.Issue(t, "hidden", testutil.Cols{"status": "in_progress", "project_id": projectID})
+	e.finishIssueRun(hiddenIssue, "in_review", "секретный итог")
+	e.tick()
+	if got := e.eventOutcomes(hiddenIssue); len(got) != 1 || got[0] != "suppressed:project_hidden" {
+		t.Fatalf("outcomes for a hidden project: %v", got)
+	}
+	if notes := e.notifications(hiddenIssue); len(notes) != 0 {
+		t.Fatalf("a notification was composed for a hidden project: %+v", notes)
+	}
+
+	// Membership in the project restores the notification.
+	e.fx.Exec(t, `INSERT INTO project_member (workspace_id, project_id, user_id) VALUES ($1, $2, $3)`, e.workspaceID, projectID, e.userID)
+	visibleIssue := e.fx.Issue(t, "visible", testutil.Cols{"status": "in_progress", "project_id": projectID})
+	e.finishIssueRun(visibleIssue, "in_review", "итог")
+	e.tick()
+	if got := e.eventOutcomes(visibleIssue); len(got) != 1 || got[0] != "notified" {
+		t.Fatalf("outcomes for a visible project: %v", got)
 	}
 }

@@ -29,7 +29,7 @@ func TestTaskStatusNotificationTurnPromptIsProviderIndependent(t *testing.T) {
 	}
 	for _, want := range []string{
 		event,
-		"Telegram conversation",
+		"The conversation happens in Telegram",
 		"read it back with `multica chat history`",
 		"Reply to Telegram with the final outcome only",
 	} {
